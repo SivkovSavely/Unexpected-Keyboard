@@ -1,14 +1,10 @@
 package juloo.keyboard2.prefs;
 
-import android.app.AlertDialog;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.content.res.Resources;
 import android.content.res.TypedArray;
 import android.util.AttributeSet;
-import android.view.View;
-import android.widget.ArrayAdapter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -147,28 +143,15 @@ public class LayoutsPreference extends ListGroupPreference<LayoutsPreference.Lay
 
   void select_dialog(final SelectionCallback callback)
   {
-    ArrayAdapter layouts = new ArrayAdapter(getContext(), android.R.layout.simple_list_item_1, _layout_display_names);
-    new AlertDialog.Builder(getContext())
-      .setView(View.inflate(getContext(), R.layout.dialog_edit_text, null))
-      .setAdapter(layouts, new DialogInterface.OnClickListener(){
-        public void onClick(DialogInterface _dialog, int which)
-        {
-          String name = get_layout_names(getContext().getResources()).get(which);
+    LayoutPicker.show(getContext(), _layout_display_names,
+        get_layout_names(getContext().getResources()), name -> {
           switch (name)
           {
-            case "system":
-              callback.select(new SystemLayout());
-              break;
-            case "custom":
-              select_custom(callback, read_initial_custom_layout());
-              break;
-            default:
-              callback.select(new NamedLayout(name));
-              break;
+            case "system": callback.select(new SystemLayout()); break;
+            case "custom": select_custom(callback, read_initial_custom_layout()); break;
+            default: callback.select(new NamedLayout(name)); break;
           }
-        }
-      })
-      .show();
+        });
   }
 
   /** Dialog for specifying a custom layout. [initial_text] is the layout

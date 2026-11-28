@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:orientation="vertical" android:focusableInTouchMode="true"
+    android:layout_width="match_parent" android:layout_height="wrap_content">
+  <EditText android:id="@+id/layout_search" android:hint="@string/pref_layout_search"
+      android:layout_width="match_parent" android:layout_height="wrap_content"
+      android:layout_margin="10dp" android:inputType="textFilter" android:singleLine="true"
+      android:importantForAutofill="no"/>
+  <ListView android:id="@+id/layout_results" android:layout_width="match_parent"
+      android:layout_height="wrap_content" android:layout_weight="1"/>
+  <TextView android:id="@+id/layout_no_results" android:layout_width="match_parent"
+      android:layout_height="wrap_content" android:padding="16dp"
+      android:accessibilityLiveRegion="polite" android:text="@string/pref_layout_no_results"/>
+</LinearLayout>
