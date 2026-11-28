@@ -53,6 +53,7 @@ public final class Config
   public long longPressTimeout;
   public long longPressInterval;
   public boolean keyrepeat_enabled;
+  public boolean hold_popup_enabled;
   public float margin_bottom;
   public int keyboard_rows_height_pixels;
   public int screenHeightPixels;
@@ -165,6 +166,7 @@ public final class Config
     longPressTimeout = _prefs.getInt("longpress_timeout", 600);
     longPressInterval = _prefs.getInt("longpress_interval", 65);
     keyrepeat_enabled = _prefs.getBoolean("keyrepeat_enabled", true);
+    hold_popup_enabled = _prefs.getBoolean("hold_popup_enabled", false);
     margin_bottom = get_dip_pref_oriented(dm, "margin_bottom", 7, 3);
     key_vertical_margin = get_dip_pref(dm, "key_vertical_margin", 1.5f) / 100;
     key_horizontal_margin = get_dip_pref(dm, "key_horizontal_margin", 2) / 100;

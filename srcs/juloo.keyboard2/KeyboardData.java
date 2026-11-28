@@ -6,6 +6,7 @@ import android.util.Xml;
 import java.io.StringReader;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -35,6 +36,7 @@ public final class KeyboardData
   public final boolean embedded_number_row;
   /** Whether extra keys from [method.xml] should be added to this layout. */
   public final boolean locale_extra_keys;
+  final boolean built_in;
   /** Position of every keys on the layout, see [getKeys()]. */
   private Map<KeyValue, KeyPos> _key_pos = null;
 
@@ -184,7 +186,7 @@ public final class KeyboardData
 
   public static KeyboardData load_num_pad(Resources res) throws Exception
   {
-    return parse_keyboard(res.getXml(R.xml.numpad));
+    return parse_keyboard(res.getXml(R.xml.numpad), true);
   }
 
   /** Load a layout from a resource ID. Returns [null] on error. */
@@ -197,7 +199,7 @@ public final class KeyboardData
     try
     {
       parser = res.getXml(id);
-      l = parse_keyboard(parser);
+      l = parse_keyboard(parser, true);
     }
     catch (Exception e)
     {
@@ -228,10 +230,10 @@ public final class KeyboardData
   {
     XmlPullParser parser = Xml.newPullParser();
     parser.setInput(new StringReader(src));
-    return parse_keyboard(parser);
+    return parse_keyboard(parser, false);
   }
 
-  private static KeyboardData parse_keyboard(XmlPullParser parser) throws Exception
+  static KeyboardData parse_keyboard(XmlPullParser parser, boolean built_in) throws Exception
   {
     if (!expect_tag(parser, "keyboard"))
       throw error(parser, "Expected tag <keyboard>");
@@ -267,7 +269,8 @@ public final class KeyboardData
       }
     }
     float kw = (specified_kw != 0f) ? specified_kw : compute_max_width(rows);
-    return new KeyboardData(rows, kw, modmap, script, numpad_script, name, bottom_row, embedded_number_row, locale_extra_keys);
+    return new KeyboardData(rows, kw, modmap, script, numpad_script, name,
+        bottom_row, embedded_number_row, locale_extra_keys, built_in);
   }
 
   private static float compute_max_width(List<Row> rows)
@@ -288,6 +291,13 @@ public final class KeyboardData
   protected KeyboardData(List<Row> rows_, float kw, Modmap mm, String sc,
       String npsc, String name_, boolean bottom_row_, boolean embedded_number_row_, boolean locale_extra_keys_)
   {
+    this(rows_, kw, mm, sc, npsc, name_, bottom_row_, embedded_number_row_, locale_extra_keys_, false);
+  }
+
+  private KeyboardData(List<Row> rows_, float kw, Modmap mm, String sc,
+      String npsc, String name_, boolean bottom_row_, boolean embedded_number_row_,
+      boolean locale_extra_keys_, boolean built_in_)
+  {
     float kh = 0.f;
     for (Row r : rows_)
       kh += r.height + r.shift;
@@ -301,6 +311,7 @@ public final class KeyboardData
     bottom_row = bottom_row_;
     embedded_number_row = embedded_number_row_;
     locale_extra_keys = locale_extra_keys_;
+    built_in = built_in_;
   }
 
   /** Copies the fields of a keyboard, with rows changed. */
@@ -308,7 +319,7 @@ public final class KeyboardData
   {
     return new KeyboardData(rows_, compute_max_width(rows_), modmap, script,
         numpad_script, name, bottom_row, embedded_number_row,
-        locale_extra_keys);
+        locale_extra_keys, built_in);
   }
 
   String spacebar_label(KeyValue modified, boolean text_layout)
@@ -421,6 +432,7 @@ public final class KeyboardData
     public final KeyValue[] keys;
     /** Key accessed by the anti-clockwise circle gesture. */
     public final KeyValue anticircle;
+    public final List<KeyValue> hold;
     /** Pack flags for every key values. Flags are: [F_LOC]. */
     private final int keysflags;
     /** Key width in relative unit. */
@@ -438,8 +450,15 @@ public final class KeyboardData
 
     protected Key(KeyValue[] ks, KeyValue antic, int f, float w, float s, String i, Role role_)
     {
+      this(ks, antic, f, w, s, i, role_, Collections.emptyList());
+    }
+
+    private Key(KeyValue[] ks, KeyValue antic, int f, float w, float s,
+        String i, Role role_, List<KeyValue> hold_)
+    {
       keys = ks;
       anticircle = antic;
+      hold = hold_;
       keysflags = f;
       width = Math.max(w, 0f);
       shift = Math.max(s, 0f);
@@ -518,9 +537,70 @@ public final class KeyboardData
       String indication = parser.getAttributeValue(null, "indication");
       String role_str = parser.getAttributeValue(null, "role");
       Role role = (role_str == null) ? Role.Normal : Role.parse(role_str);
-      while (parser.next() != XmlPullParser.END_TAG)
-        continue;
-      return new Key(ks, anticircle, keysflags, width, shift, indication, role);
+      List<KeyValue> hold = null;
+      while (expect_tag(parser, "hold"))
+      {
+        String value = parser.getAttributeValue(null, "value");
+        if (value == null || value.isEmpty())
+          throw error(parser, "<hold> requires a nonempty 'value' attribute");
+        if (parser.nextTag() != XmlPullParser.END_TAG)
+          throw error(parser, "<hold> cannot have children");
+        if (hold == null)
+          hold = new ArrayList<KeyValue>();
+        hold.add(KeyValue.getKeyByName(value));
+      }
+      return new Key(ks, anticircle, keysflags, width, shift, indication, role,
+          hold == null ? Collections.emptyList() : Collections.unmodifiableList(hold));
+    }
+
+    interface HoldModifier { KeyValue apply(KeyValue value); }
+
+    List<KeyValue> holdOptions(boolean built_in, boolean enabled, KeyValue center, HoldModifier modify)
+    {
+      if ((built_in && !enabled) || center == null)
+        return Collections.emptyList();
+      List<KeyValue> options = new ArrayList<KeyValue>();
+      if (!hold.isEmpty())
+      {
+        for (KeyValue value : hold)
+          addHoldOption(options, value, center, modify);
+      }
+      else if (built_in && isOrdinary(keys[0]))
+      {
+        for (int i = 1; i < keys.length; i++)
+          if (isOrdinary(keys[i]) && !keyHasFlag(i, F_LOC))
+            addHoldOption(options, keys[i], center, modify);
+      }
+      return options;
+    }
+
+    private static boolean isOrdinary(KeyValue value)
+    {
+      return value != null && !value.hasFlagsAny(KeyValue.FLAG_SPECIAL | KeyValue.FLAG_LATCH | KeyValue.FLAG_GREYED)
+        && (value.getKind() == KeyValue.Kind.Char || value.getKind() == KeyValue.Kind.String);
+    }
+
+    private static boolean isDiscrete(KeyValue value)
+    {
+      if (value == null || value.hasFlagsAny(KeyValue.FLAG_LATCH | KeyValue.FLAG_GREYED))
+        return false;
+      switch (value.getKind())
+      {
+        case Char: case String: case Keyevent: case Event: case Editing: case Macro: case Stateful:
+          return true;
+        default:
+          return false;
+      }
+    }
+
+    private static void addHoldOption(List<KeyValue> options, KeyValue value,
+        KeyValue center, HoldModifier modify)
+    {
+      if (!isDiscrete(value))
+        return;
+      KeyValue modified = modify.apply(value);
+      if (isDiscrete(modified) && !modified.equals(center) && !options.contains(modified))
+        options.add(modified);
     }
 
     /** Whether key at [index] as [flag]. */
@@ -532,7 +612,7 @@ public final class KeyboardData
     /** New key with the width multiplied by 's'. */
     public Key scaleWidth(float s)
     {
-      return new Key(keys, anticircle, keysflags, width * s, shift, indication, role);
+      return withWidth(width * s);
     }
 
     public void getKeys(Map<KeyValue, KeyPos> dst, int row, int col)
@@ -553,7 +633,7 @@ public final class KeyboardData
       for (int j = 0; j < keys.length; j++) ks[j] = keys[j];
       ks[i] = kv;
       int flags = (keysflags & ~(ALL_FLAGS << i));
-      return new Key(ks, anticircle, flags, width, shift, indication, role);
+      return new Key(ks, anticircle, flags, width, shift, indication, role, hold);
     }
 
     public Key withWidth(float w)
@@ -568,7 +648,7 @@ public final class KeyboardData
 
     public Key withWidthAndShift(float w, float s)
     {
-      return new Key(keys, anticircle, keysflags, w, s, indication, role);
+      return new Key(keys, anticircle, keysflags, w, s, indication, role, hold);
     }
 
     public boolean hasValue(KeyValue kv)
@@ -607,13 +687,24 @@ public final class KeyboardData
   public static abstract class MapKeyValues implements MapKey {
     abstract public KeyValue apply(KeyValue c, boolean localized);
 
+    /** Hold values are independent of placement and visibility of swipe keys. */
+    public KeyValue applyHold(KeyValue value) { return value; }
+
     public Key apply(Key k)
     {
       KeyValue[] ks = new KeyValue[k.keys.length];
       for (int i = 0; i < ks.length; i++)
         if (k.keys[i] != null)
           ks[i] = apply(k.keys[i], k.keyHasFlag(i, Key.F_LOC));
-      return new Key(ks, k.anticircle, k.keysflags, k.width, k.shift, k.indication, k.role);
+      List<KeyValue> hold = k.hold;
+      if (!hold.isEmpty())
+      {
+        List<KeyValue> mapped = new ArrayList<KeyValue>(hold.size());
+        for (KeyValue value : hold)
+          mapped.add(applyHold(value));
+        hold = Collections.unmodifiableList(mapped);
+      }
+      return new Key(ks, k.anticircle, k.keysflags, k.width, k.shift, k.indication, k.role, hold);
     }
   }
 

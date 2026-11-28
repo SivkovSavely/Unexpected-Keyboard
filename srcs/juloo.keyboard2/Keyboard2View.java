@@ -55,6 +55,7 @@ public class Keyboard2View extends View
   private Theme.Computed _tc;
 
   private static RectF _tmpRect = new RectF();
+  private final Paint _hold_popup_paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
   enum Vertical
   {
@@ -156,6 +157,14 @@ public class Keyboard2View extends View
     return KeyModifier.modify(k, mods);
   }
 
+  @Override
+  public HoldPopup openHoldPopup(KeyboardData.Key key, KeyValue center,
+      Pointers.Modifiers mods, float x, float y)
+  {
+    return HoldPopup.open(key.holdOptions(_keyboard.built_in, _config.hold_popup_enabled,
+          center, value -> modifyKey(value, mods)), x, y, getWidth(), getHeight(), _tc.row_height);
+  }
+
   public void onPointerDown(KeyValue k, boolean isSwipe)
   {
     updateFlags();
@@ -203,7 +212,9 @@ public class Keyboard2View extends View
     {
       case MotionEvent.ACTION_UP:
       case MotionEvent.ACTION_POINTER_UP:
-        _pointers.onTouchUp(event.getPointerId(event.getActionIndex()));
+        p = event.getActionIndex();
+        _pointers.onTouchUp(event.getPointerId(p), event.getX(p), event.getY(p),
+            (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0);
         break;
       case MotionEvent.ACTION_DOWN:
       case MotionEvent.ACTION_POINTER_DOWN:
@@ -298,6 +309,8 @@ public class Keyboard2View extends View
   {
     if (!changed)
       return;
+    if (_pointers.holdPopup() != null)
+      _pointers.onTouchCancel();
     // Since SDK 30, this is done automatically:
     // https://android.googlesource.com/platform/frameworks/base/+/android11-release/core/java/android/inputmethodservice/InputMethodService.java#852
     if (VERSION.SDK_INT == 29)
@@ -390,12 +403,47 @@ public class Keyboard2View extends View
       }
       y += row.height * _tc.row_height;
     }
+    HoldPopup popup = _pointers.holdPopup();
+    if (popup != null)
+      drawHoldPopup(canvas, popup);
   }
 
   @Override
   public void onDetachedFromWindow()
   {
+    _pointers.onTouchCancel();
     super.onDetachedFromWindow();
+  }
+
+  private void drawHoldPopup(Canvas canvas, HoldPopup popup)
+  {
+    float bottom = popup.top + popup.height;
+    _hold_popup_paint.setColor(_theme.colorKeyAction | 0xFF000000);
+    canvas.drawRect(popup.left, popup.top, popup.left + popup.slots * popup.cellWidth,
+        bottom, _hold_popup_paint);
+    float inset = Math.min(popup.cellWidth, popup.height) * 0.04f;
+    for (int i = 0; i < popup.slots; i++)
+    {
+      KeyValue value = popup.value(i);
+      boolean control = popup.isPageControl(i);
+      if (value == null && !control)
+        continue;
+      boolean selected = popup.isHighlighted(i);
+      float left = popup.left + i * popup.cellWidth;
+      _hold_popup_paint.setColor((selected ? _theme.colorKeyActivated : _theme.colorKey) | 0xFF000000);
+      canvas.drawRoundRect(left + inset, popup.top + inset, left + popup.cellWidth - inset,
+          bottom - inset, 2 * inset, 2 * inset, _hold_popup_paint);
+      String label = control ? popup.pageLabel() : value.getString();
+      boolean keyFont = value != null && value.hasFlagsAny(KeyValue.FLAG_KEY_FONT);
+      float size = Math.min(control ? _subLabelSize : scaleTextSize(value, true), popup.height * 0.65f);
+      Paint p = _tc.key.label_paint(keyFont, selected ? _theme.activatedColor : _theme.labelColor, size);
+      float textWidth = p.measureText(label);
+      float available = popup.cellWidth - 4 * inset;
+      if (textWidth > available)
+        p.setTextSize(size * available / textWidth);
+      canvas.drawText(label, left + popup.cellWidth / 2,
+          (popup.top + bottom - p.ascent() - p.descent()) / 2, p);
+    }
   }
 
   /** Draw borders and background of the key. */

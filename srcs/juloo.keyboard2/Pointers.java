@@ -28,6 +28,7 @@ public final class Pointers implements Handler.Callback
   private ArrayList<Pointer> _ptrs = new ArrayList<Pointer>();
   private IPointerEventHandler _handler;
   private Config _config;
+  private Pointer _hold_owner;
 
   public Pointers(IPointerEventHandler h, Config c)
   {
@@ -64,6 +65,7 @@ public final class Pointers implements Handler.Callback
     for (Pointer p : _ptrs)
       stopLongPress(p);
     _ptrs.clear();
+    _hold_owner = null;
   }
 
   public boolean isKeyDown(KeyboardData.Key k)
@@ -135,11 +137,32 @@ public final class Pointers implements Handler.Callback
 
   // Receiving events
 
-  public void onTouchUp(int pointerId)
+  HoldPopup holdPopup()
+  {
+    return _hold_owner == null ? null : _hold_owner.holdPopup;
+  }
+
+  public void onTouchUp(int pointerId, float x, float y, boolean cancelled)
   {
     Pointer ptr = getPtr(pointerId);
     if (ptr == null)
       return;
+    if (ptr == _hold_owner || cancelled)
+    {
+      KeyValue selected = (ptr == _hold_owner && !cancelled) ? ptr.holdPopup.valueAt(x, y) : null;
+      if (ptr == _hold_owner)
+        _hold_owner = null;
+      stopLongPress(ptr);
+      removePtr(ptr);
+      if (selected != null)
+      {
+        clearLatched();
+        _handler.onPointerUp(selected, ptr.modifiers);
+      }
+      else
+        _handler.onPointerFlagsChanged(false);
+      return;
+    }
     if (ptr.hasFlagsAny(FLAG_P_SLIDING))
     {
       clearLatched();
@@ -203,7 +226,7 @@ public final class Pointers implements Handler.Callback
   {
     // Ignore new presses while a sliding key is active. On some devices, ghost
     // touch events can happen while the pointer travels on top of other keys.
-    if (isSliding())
+    if (_hold_owner != null || isSliding())
       return;
     // Don't take latched modifiers into account if an other key is pressed.
     // The other key already "own" the latched modifiers and will clear them.
@@ -265,6 +288,12 @@ public final class Pointers implements Handler.Callback
     Pointer ptr = getPtr(pointerId);
     if (ptr == null)
       return;
+    if (_hold_owner != null)
+    {
+      if (ptr == _hold_owner && ptr.holdPopup.move(x, y))
+        _handler.onPointerFlagsChanged(false);
+      return;
+    }
     if (ptr.hasFlagsAny(FLAG_P_SLIDING))
     {
       ptr.sliding.onTouchMove(ptr, x, y);
@@ -273,6 +302,8 @@ public final class Pointers implements Handler.Callback
 
     // The position in a IME windows is clampled to view.
     // For a better up swipe behaviour, set the y position to a negative value when clamped.
+    ptr.x = x;
+    ptr.y = y;
     if (y == 0.0) y = -400;
     float dx = x - ptr.downX;
     float dy = y - ptr.downY;
@@ -441,6 +472,20 @@ public final class Pointers implements Handler.Callback
     // Latched key, no key
     if (ptr.hasFlagsAny(FLAG_P_LATCHED) || ptr.value == null)
       return;
+    if (!ptr.holdChecked)
+    {
+      ptr.holdChecked = true;
+      if (ptr.gesture == null && canOpenHoldPopup(ptr))
+      {
+        ptr.holdPopup = _handler.openHoldPopup(ptr.key, ptr.value, ptr.modifiers, ptr.x, ptr.y);
+        if (ptr.holdPopup != null)
+        {
+          _hold_owner = ptr;
+          _handler.onPointerFlagsChanged(true);
+          return;
+        }
+      }
+    }
     // Key is long-pressable
     KeyValue kv = KeyModifier.modify_long_press(ptr.value);
     if (!kv.equals(ptr.value))
@@ -459,6 +504,19 @@ public final class Pointers implements Handler.Callback
       _longpress_handler.sendEmptyMessageDelayed(ptr.timeoutWhat,
           _config.longPressInterval);
     }
+  }
+
+  private boolean canOpenHoldPopup(Pointer owner)
+  {
+    if (_hold_owner != null)
+      return false;
+    // Held modifiers can chord with the owner, but another active typing or
+    // sliding pointer must complete its own gesture before a popup can open.
+    for (Pointer p : _ptrs)
+      if (p != owner && !p.hasFlagsAny(FLAG_P_LATCHED)
+          && !p.hasFlagsAny(FLAG_P_LATCHABLE))
+        return false;
+    return true;
   }
 
   // Sliding
@@ -548,6 +606,9 @@ public final class Pointers implements Handler.Callback
     public KeyValue value;
     public float downX;
     public float downY;
+    public float x, y;
+    public boolean holdChecked;
+    public HoldPopup holdPopup;
     /** Modifier flags at the time the key was pressed. */
     public Modifiers modifiers;
     /** See [FLAG_P_*] flags. */
@@ -563,8 +624,8 @@ public final class Pointers implements Handler.Callback
       key = k;
       gesture = null;
       value = v;
-      downX = x;
-      downY = y;
+      downX = this.x = x;
+      downY = this.y = y;
       modifiers = m;
       flags = f;
       timeoutWhat = -1;
@@ -818,6 +879,10 @@ public final class Pointers implements Handler.Callback
   {
     /** Key can be modified or removed by returning [null]. */
     public KeyValue modifyKey(KeyValue k, Modifiers mods);
+
+    /** Return a popup fitted to the view, or null to use legacy long press. */
+    public HoldPopup openHoldPopup(KeyboardData.Key key, KeyValue center,
+        Modifiers mods, float x, float y);
 
     /** A key is pressed. [getModifiers()] is uptodate. Might be called after a
         press or a swipe to a different value. Down events are not paired with

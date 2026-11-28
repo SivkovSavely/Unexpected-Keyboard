@@ -78,6 +78,8 @@ public final class LayoutModifier
           return null;
         return modify_key(key);
       }
+
+      public KeyValue applyHold(KeyValue value) { return modify_key(value); }
     });
     if (added_numpad != null)
       kw = kw.addNumPad(added_numpad);

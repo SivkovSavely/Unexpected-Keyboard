@@ -101,6 +101,23 @@ You can define a swipe only once with either compass-point or numeric notation. 
 
 * `anticircle`: The key value to send when doing an anti-clockwise gesture on the key.
 
+### Hold alternatives
+Use ordered `<hold>` children to add a hold popup to a custom key. This does not change what its tap or directional swipes do:
+
+```xml
+<key c="e" ne="3">
+  <hold value="é" />
+  <hold value="è" />
+  <hold value="copy" />
+</key>
+```
+
+Keep your finger on the key until the popup opens, slide to an option, then release. Releasing outside an option cancels the hold without typing the center key. If there are more than eight options, slide onto the page indicator to advance; leave it and slide back onto it to advance again. The indicator cycles back to the first page and never types anything itself.
+
+Each `value` uses the same [key value syntax](Possible-key-values.md) as taps and swipes, including text, named editing actions, and macros. Use a key with a center value that does not latch. Popup choices are discrete actions, not modifiers or continuous sliders. The modifiers active when the key was pressed apply to its options. If there are no usable options, the key keeps its normal long-press behavior.
+
+**Settings → Typing → Hold for alternatives** (`hold_popup_enabled`, off by default) enables popups on built-in layouts. QWERTY (US) includes curated accent choices; otherwise ordinary text keys can offer their visible text swipes, excluding `loc` entries. Custom `<hold>` entries work regardless of this setting; custom keys do not automatically turn their swipes into hold options.
+
 ### Layout
 A key may have the following properties to control the row's layout:
 * `width`: The width of the key, a positive floating-point value. It defaults to 1.0
