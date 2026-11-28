@@ -1,7 +1,9 @@
 package juloo.keyboard2;
 
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.drawable.Drawable;
@@ -16,9 +18,9 @@ import android.view.*;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
-import android.view.inputmethod.InputMethodSubtype;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import androidx.core.content.ContextCompat;
 import java.util.AbstractMap.SimpleEntry;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -55,6 +57,20 @@ public class Keyboard2 extends InputMethodService
   private Config _config;
 
   private FoldStateTracker _foldStateTracker;
+
+  private final BroadcastReceiver _locale_receiver = new BroadcastReceiver()
+  {
+    @Override public void onReceive(Context ctx, Intent intent)
+    {
+      refresh_device_locales();
+      refresh_current_dictionary();
+      if (isInputViewShown())
+      {
+        refresh_candidates_view();
+        refresh_keyboard_layout();
+      }
+    }
+  };
 
   /** Layout currently visible before it has been modified. */
   KeyboardData current_layout_unmodified()
@@ -149,14 +165,18 @@ public class Keyboard2 extends InputMethodService
     _config.handler = _keyeventhandler;
     prefs.registerOnSharedPreferenceChangeListener(this);
     Logs.set_debug_logs(getResources().getBoolean(R.bool.debug_logs));
-    refreshSubtypeImm();
+    _config.shouldOfferVoiceTyping = true;
+    refresh_device_locales();
     create_keyboard_view();
+    ContextCompat.registerReceiver(this, _locale_receiver,
+        new IntentFilter(Intent.ACTION_LOCALE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED);
     ClipboardHistoryService.on_startup(this, _keyeventhandler);
     _foldStateTracker.setChangedCallback(() -> { refresh_config(); });
   }
 
   @Override
   public void onDestroy() {
+    unregisterReceiver(_locale_receiver);
     super.onDestroy();
 
     _foldStateTracker.close();
@@ -174,9 +194,8 @@ public class Keyboard2 extends InputMethodService
     return (InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
   }
 
-  private void refreshSubtypeImm()
+  private void refresh_device_locales()
   {
-    _config.shouldOfferVoiceTyping = true;
     KeyboardData default_layout = null;
     _config.device_locales = DeviceLocales.load(this);
     if (_config.device_locales.default_ != null)
@@ -194,7 +213,7 @@ public class Keyboard2 extends InputMethodService
   private void refresh_current_dictionary()
   {
     _config.should_show_dictionary_switch =
-      (_config.device_locales.installed.size() > 0);
+      !_config.device_locales.locales.isEmpty() || !_dictionaries.get_installed().isEmpty();
     String dict_name = _dictionaries.get_selected(_config);
     if (dict_name == null)
       dict_name = (_config.device_locales.default_ != null) ?
@@ -265,8 +284,17 @@ public class Keyboard2 extends InputMethodService
   }
 
   @Override
+  public void onStartInput(EditorInfo info, boolean restarting)
+  {
+    super.onStartInput(info, restarting);
+    refresh_device_locales();
+  }
+
+  @Override
   public void onStartInputView(EditorInfo info, boolean restarting)
   {
+    if (!restarting)
+      _config.shouldOfferVoiceTyping = true;
     _config.editor_config.refresh(info, getResources());
     refresh_config();
     _currentSpecialLayout = refresh_special_layout();
@@ -354,15 +382,6 @@ public class Keyboard2 extends InputMethodService
         view.setLayoutParams(params);
       }
     }
-  }
-
-  @Override
-  public void onCurrentInputMethodSubtypeChanged(InputMethodSubtype subtype)
-  {
-    refreshSubtypeImm();
-    refresh_current_dictionary();
-    refresh_candidates_view();
-    refresh_keyboard_layout();
   }
 
   @Override

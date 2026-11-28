@@ -49,9 +49,10 @@ public class DictionaryListView extends LinearLayout
   {
     SupportedDictionaries ds = SupportedDictionaries.get(ctx.getResources());
     DeviceLocales locales = DeviceLocales.load(ctx);
-    for (DeviceLocales.Loc loc : locales.installed)
+    Set<String> shown = new HashSet<>();
+    for (DeviceLocales.Loc loc : locales.locales)
     {
-      if (loc.dictionary != null)
+      if (loc.dictionary != null && shown.add(loc.dictionary))
       {
         int idx = ds.find(loc.dictionary);
         if (idx >= 0)

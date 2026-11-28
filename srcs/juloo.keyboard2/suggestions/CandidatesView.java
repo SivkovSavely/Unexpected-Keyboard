@@ -140,16 +140,21 @@ public class CandidatesView extends LinearLayout
 
   void inflate_status_no_dict(Config config)
   {
+    if (config.device_locales.default_ == null)
+    {
+      if (_status_no_dict != null)
+        _status_no_dict.setVisibility(View.GONE);
+      return;
+    }
     if (_status_no_dict == null)
     {
       _status_no_dict = View.inflate(getContext(),
           R.layout.candidates_status_no_dict, null);
       addView(_status_no_dict);
     }
-    Locale current_locale = (config.device_locales.default_ != null) ?
-      Locale.forLanguageTag(config.device_locales.default_.lang_tag) : null;
+    Locale current_locale = config.device_locales.default_.locale;
     TextView tv = _status_no_dict.findViewById(android.R.id.text1);
-    if (tv != null && current_locale != null)
+    if (tv != null)
       tv.setText(getResources().getString(
             R.string.candidates_status_click_to_install,
             current_locale.getDisplayName()));

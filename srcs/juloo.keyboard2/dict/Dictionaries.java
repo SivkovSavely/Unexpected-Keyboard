@@ -78,14 +78,24 @@ public final class Dictionaries
   /** The selected dictionary for the current layout. */
   public String get_selected(Config config)
   {
-    return _shared_prefs.getString(dict_selection_pref_name(config), null);
+    return get_selected(_shared_prefs, config.device_locales.dictionary_pref_tag(),
+        config.get_current_layout());
+  }
+
+  static String get_selected(SharedPreferences prefs, String tag, int layout)
+  {
+    String selected = prefs.getString(dict_selection_pref_name(tag, layout), null);
+    // Choices made without a selected subtype were saved with an empty tag.
+    return selected == null && !tag.isEmpty() ?
+      prefs.getString(dict_selection_pref_name("", layout), null) : selected;
   }
 
   /** Set the dictionary returned by [get_selected()] for the current layout. */
   public void set_selected(Config config, String dict_name)
   {
     _shared_prefs.edit()
-      .putString(dict_selection_pref_name(config), dict_name)
+      .putString(dict_selection_pref_name(config.device_locales.dictionary_pref_tag(),
+          config.get_current_layout()), dict_name)
       .apply();
   }
 
@@ -172,11 +182,9 @@ public final class Dictionaries
     return dict_name + ".dict";
   }
 
-  static String dict_selection_pref_name(Config config)
+  static String dict_selection_pref_name(String lang_tag, int layout)
   {
-    String lang_tag = (config.device_locales.default_ != null) ?
-      config.device_locales.default_.lang_tag : "";
-    return PREF_SELECTION_PREFIX + lang_tag + "-" + config.get_current_layout();
+    return PREF_SELECTION_PREFIX + lang_tag + "-" + layout;
   }
 
   public void reorder_layouts(List<Integer> old_slots)

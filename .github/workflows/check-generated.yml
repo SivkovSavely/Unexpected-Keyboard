@@ -39,11 +39,11 @@ jobs:
       run: git diff --exit-code
 
   check-method:
-    name: method.xml
+    name: IME and locale metadata
     runs-on: ubuntu-latest
     steps:
     - name: Checkout repo
       uses: actions/checkout@v4
-    - run: python3 gen_method_xml.py > res/xml/method.xml
+    - run: python3 gen_method_xml.py
     - name: "Run 'gradle test' to update the generated files."
       run: git diff --exit-code
