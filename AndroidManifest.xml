@@ -19,6 +19,9 @@
       </intent-filter>
     </activity>
 
+    <activity android:name="juloo.keyboard2.LayoutEditorActivity" android:theme="@style/settingsTheme"
+        android:exported="false" android:windowSoftInputMode="adjustResize|stateAlwaysHidden"/>
+
     <activity android:name="juloo.keyboard2.LauncherActivity" android:icon="@mipmap/ic_launcher" android:theme="@style/appTheme" android:exported="true" android:directBootAware="true">
       <intent-filter>
         <action android:name="android.intent.action.MAIN"/>

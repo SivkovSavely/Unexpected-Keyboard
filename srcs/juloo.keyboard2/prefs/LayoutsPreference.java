@@ -2,6 +2,7 @@ package juloo.keyboard2.prefs;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.Resources;
 import android.content.res.TypedArray;
@@ -143,7 +144,14 @@ public class LayoutsPreference extends ListGroupPreference<LayoutsPreference.Lay
   void reattach()
   {
     super.reattach();
-    if (!_attached || _values.size() < 2)
+    if (!_attached)
+      return;
+    Preference clone = new Preference(getContext());
+    clone.setTitle(R.string.layout_editor_clone);
+    clone.setPersistent(false);
+    clone.setOnPreferenceClickListener(pref -> { show_clone_picker(); return true; });
+    addPreference(clone);
+    if (_values.size() < 2)
       return;
     Preference reorder = new Preference(getContext());
     reorder.setTitle(R.string.pref_layouts_reorder);
@@ -238,73 +246,93 @@ public class LayoutsPreference extends ListGroupPreference<LayoutsPreference.Lay
   @Override
   ListGroupPreference.Serializer<Layout> get_serializer() { return SERIALIZER; }
 
-  void select_dialog(final SelectionCallback callback)
+  void select_dialog(final SelectionCallback callback, int slot)
   {
     LayoutPicker.show(getContext(), _layout_display_names,
         get_layout_names(getContext().getResources()), name -> {
           switch (name)
           {
             case "system": callback.select(new SystemLayout()); break;
-            case "custom": select_custom(callback, read_initial_custom_layout()); break;
+            case "custom":
+              // Replacing a named/system slot differs from adding or cloning.
+              open_editor(slot, null, "latn_qwerty_us", false);
+              break;
             default: callback.select(new NamedLayout(name)); break;
           }
         });
   }
 
-  /** Dialog for specifying a custom layout. [initial_text] is the layout
-      description when modifying a layout. */
-  void select_custom(final SelectionCallback callback, String initial_text)
+  private void show_clone_picker()
   {
-    boolean allow_remove = callback.allow_remove() && _values.size() > 1;
-    CustomLayoutEditDialog.show(getContext(), initial_text, allow_remove,
-        new CustomLayoutEditDialog.Callback()
-        {
-          public void select(String text)
-          {
-            if (text == null)
-              callback.select(null);
-            else
-              callback.select(CustomLayout.parse(text));
-          }
-
-          public String validate(String text)
-          {
-            try
-            {
-              KeyboardData.load_string_exn(text);
-              return null; // Validation passed
-            }
-            catch (Exception e)
-            {
-              return e.getMessage();
-            }
-          }
-        });
+    List<String> labels = new ArrayList<>();
+    List<String> ids = new ArrayList<>();
+    for (int i = 0; i < _values.size(); i++)
+      if (_values.get(i) instanceof CustomLayout)
+      {
+        labels.add(label_of_value(_values.get(i), i));
+        ids.add("custom:" + i);
+      }
+    List<String> names = get_layout_names(getContext().getResources());
+    for (int i = 0; i < names.size(); i++)
+    {
+      String name = names.get(i);
+      if (name.equals("system") || name.equals("custom"))
+        continue;
+      labels.add(_layout_display_names[i]);
+      ids.add(name);
+    }
+    LayoutPicker.show(getContext(), labels.toArray(new String[0]), ids, name -> {
+      if (name.startsWith("custom:"))
+      {
+        int source = Integer.parseInt(name.substring("custom:".length()));
+        open_editor(-1, ((CustomLayout)_values.get(source)).xml, null, false);
+      }
+      else
+        open_editor(-1, null, name, false);
+    });
   }
 
   /** Called when modifying a layout. Custom layouts behave differently. */
   @Override
   void select(final SelectionCallback callback, Layout prev_layout)
   {
-    if (prev_layout != null && prev_layout instanceof CustomLayout)
-      select_custom(callback, ((CustomLayout)prev_layout).xml);
+    int slot = _values.indexOf(prev_layout);
+    if (prev_layout instanceof CustomLayout)
+      open_editor(slot, ((CustomLayout)prev_layout).xml, null, _values.size() > 1);
     else
-      select_dialog(callback);
+      select_dialog(callback, slot);
   }
 
-  /** The initial text for the custom layout entry box. The qwerty_us layout is
-      a good default and contains a bit of documentation. */
-  String read_initial_custom_layout()
+  private void open_editor(int slot, String xml, String builtIn, boolean remove)
   {
-    try
+    ((SettingsActivity)getContext()).openLayoutEditor(slot, xml, builtIn, remove);
+  }
+
+  public void apply_editor_result(Intent result)
+  {
+    apply_editor_result(LayoutEditorActivity.resultSlot(result), LayoutEditorActivity.resultXml(result),
+        LayoutEditorActivity.resultRemoves(result));
+  }
+
+  public void apply_editor_result(int slot, String xml, boolean remove)
+  {
+    if (slot < -1 || slot >= _values.size())
+      return;
+    if (remove)
     {
-      Resources res = getContext().getResources();
-      return Utils.read_all_utf8(res.openRawResource(R.raw.latn_qwerty_us));
+      if (slot >= 0 && _values.size() > 1 && _values.get(slot) instanceof CustomLayout)
+        remove_item(slot);
+      return;
     }
-    catch (Exception _e)
-    {
-      return "";
-    }
+    if (xml == null)
+      return;
+    CustomLayout layout = CustomLayout.parse(xml);
+    if (layout.parsed == null)
+      return;
+    if (slot < 0)
+      add_item(layout);
+    else
+      change_item(slot, layout);
   }
 
   class LayoutsAddButton extends AddButton

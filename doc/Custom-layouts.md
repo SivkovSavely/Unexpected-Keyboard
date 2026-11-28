@@ -1,14 +1,20 @@
 # Custom layouts
-You select a key layout for Unexpected Keyboard by calling up the Settings page (swipe the gear icon) and, at the top of the page, either tapping an existing layout or tapping _Add an alternate layout_. This displays a menu of available layouts. You can define your own layout by choosing _Custom layout_ at the bottom of this menu. Unexpected Keyboard now displays code in the XML format. You make changes by replacing this with different code and tapping OK.
+In Settings (swipe the gear icon), tap _Add an alternate layout_, then pick _Custom layout_ to start from a US QWERTY template. Tap an existing custom layout to edit it. To start from any named built-in layout or another custom layout, use _Clone a layout_ in Settings. Saving a clone adds a separate layout without changing the original.
+
+The editor works offline. In _Visual_, tap a preview key to edit it, or use the _Edit_ selector to switch between keyboard metadata, rows, keys, and modifier mappings. Use _XML_ to edit or copy the source directly. The preview updates when the draft is valid; if an edit introduces an error, the editor keeps showing the last valid preview and disables _Save_ until the error is fixed.
+
+In _Try_, tap, swipe, or hold keys, or use _Choose a key_ and then _Choose an action_. Try shows the selected value without typing into another app or running keyboard actions. The preview shows the authored layout and its optional standard bottom row, not device-specific extra keys, theme, or other IME settings. Clones use the built-in layout's compiled key values but include only explicit hold entries, not alternatives inferred from swipes.
+
+The editor accepts up to 120,000 characters of XML. An edit that would exceed the limit is rejected in full, leaving the previous draft intact. Older layouts above the limit open in an XML-only dialog: shorten the source and save it, or remove the layout if another layout remains. Cancel leaves the original unchanged.
 
 We recommend you keep your work in a file outside Unexpected Keyboard (named something like `MyChanges.xml`). If you installed a new version of Unexpected from a different website (with a different signature), then the work you did solely by editing the XML inside Unexpected would be lost.
 
 Put initial contents into your file in one of these ways:
-* Copypaste the code Unexpected displays for _Custom layout_.
+* Copy the code from the editor's _XML_ tab.
 * Make a copy of one of the built-in layouts found in [`/srcs/layouts`](https://github.com/Julow/Unexpected-Keyboard/tree/master/srcs/layouts).
 * Use the [web-based editor](https://domportera.github.io/app-unexpected-keyboard-layout-editor/). Interact with this web page to define keys and swipes and move keys to desired positions, and it will write the XML code for you. You can make the web page put the XML in a text file or copy it to the clipboard.
 
-When you have prepared suitable XML code in one of these ways, copy it to the clipboard and paste it into Unexpected Keyboard.
+To use prepared XML, paste it into the editor's _XML_ tab and tap _Save_.
 
 ## XML language overview
 A layout XML file comprises tags that start with `<` and end with `>`.

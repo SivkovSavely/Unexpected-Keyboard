@@ -17,12 +17,18 @@ public final class KeyModifier
   /** Modify a key according to modifiers. */
   public static KeyValue modify(KeyValue k, Pointers.Modifiers mods)
   {
+    return modify(k, mods, _modmap);
+  }
+
+  /** Apply modifiers with an independent layout map, without touching IME state. */
+  static KeyValue modify(KeyValue k, Pointers.Modifiers mods, Modmap modmap)
+  {
     if (k == null)
       return null;
     int n_mods = mods.size();
     KeyValue r = k;
     for (int i = 0; i < n_mods; i++)
-      r = modify(r, mods.get(i));
+      r = modify(r, mods.get(i), modmap);
     /* Keys with an empty string are placeholder keys. */
     if (r.getString().length() == 0)
       return null;
@@ -33,19 +39,20 @@ public final class KeyModifier
       to avoid loops. */
   public static KeyValue modify_no_modmap(KeyValue k, Pointers.Modifiers mods)
   {
-    Modmap saved = _modmap;
-    _modmap = null;
-    KeyValue r = modify(k, mods);
-    _modmap = saved;
-    return r;
+    return modify(k, mods, null);
   }
 
   public static KeyValue modify(KeyValue k, KeyValue mod)
   {
+    return modify(k, mod, _modmap);
+  }
+
+  private static KeyValue modify(KeyValue k, KeyValue mod, Modmap modmap)
+  {
     switch (mod.getKind())
     {
       case Modifier:
-        return modify(k, mod.getModifier());
+        return modify(k, mod.getModifier(), modmap);
       case Compose_pending:
         return apply_compose_pending(mod.getPendingCompose(), k);
       case Hangul_initial:
@@ -60,14 +67,19 @@ public final class KeyModifier
 
   public static KeyValue modify(KeyValue k, KeyValue.Modifier mod)
   {
+    return modify(k, mod, _modmap);
+  }
+
+  private static KeyValue modify(KeyValue k, KeyValue.Modifier mod, Modmap modmap)
+  {
     switch (mod)
     {
-      case CTRL: return apply_ctrl(k);
+      case CTRL: return apply_ctrl(k, modmap);
       case ALT:
       case META: return turn_into_keyevent(k);
-      case FN: return apply_fn(k);
-      case GESTURE: return apply_gesture(k);
-      case SHIFT: return apply_shift(k);
+      case FN: return apply_fn(k, modmap);
+      case GESTURE: return apply_gesture(k, modmap);
+      case SHIFT: return apply_shift(k, modmap);
       case GRAVE: return apply_compose_or_dead_char(k, ComposeKeyData.accent_grave, '\u02CB');
       case AIGU: return apply_compose_or_dead_char(k, ComposeKeyData.accent_aigu, '\u00B4');
       case CIRCONFLEXE: return apply_compose_or_dead_char(k, ComposeKeyData.accent_circonflexe, '\u02C6');
@@ -206,11 +218,11 @@ public final class KeyModifier
     return k;
   }
 
-  private static KeyValue apply_shift(KeyValue k)
+  private static KeyValue apply_shift(KeyValue k, Modmap modmap)
   {
-    if (_modmap != null)
+    if (modmap != null)
     {
-      KeyValue mapped = _modmap.get(Modmap.M.Shift, k);
+      KeyValue mapped = modmap.get(Modmap.M.Shift, k);
       if (mapped != null)
         return mapped;
     }
@@ -231,11 +243,11 @@ public final class KeyModifier
     }
   }
 
-  private static KeyValue apply_fn(KeyValue k)
+  private static KeyValue apply_fn(KeyValue k, Modmap modmap)
   {
-    if (_modmap != null)
+    if (modmap != null)
     {
-      KeyValue mapped = _modmap.get(Modmap.M.Fn, k);
+      KeyValue mapped = modmap.get(Modmap.M.Fn, k);
       if (mapped != null)
         return mapped;
     }
@@ -306,11 +318,11 @@ public final class KeyModifier
     }
   }
 
-  private static KeyValue apply_ctrl(KeyValue k)
+  private static KeyValue apply_ctrl(KeyValue k, Modmap modmap)
   {
-    if (_modmap != null)
+    if (modmap != null)
     {
-      KeyValue mapped = _modmap.get(Modmap.M.Ctrl, k);
+      KeyValue mapped = modmap.get(Modmap.M.Ctrl, k);
       // Do not return the modified character right away, first turn it into a
       // key event.
       if (mapped != null)
@@ -397,12 +409,12 @@ public final class KeyModifier
   }
 
   /** Modify a key affected by a round-trip or a clockwise circle gesture. */
-  private static KeyValue apply_gesture(KeyValue k)
+  private static KeyValue apply_gesture(KeyValue k, Modmap modmap)
   {
-    KeyValue modified = apply_shift(k);
+    KeyValue modified = apply_shift(k, modmap);
     if (modified != null && !modified.equals(k))
       return modified;
-    modified = apply_fn(k);
+    modified = apply_fn(k, modmap);
     if (modified != null && !modified.equals(k))
       return modified;
     String name = null;

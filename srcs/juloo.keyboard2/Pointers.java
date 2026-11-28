@@ -2,6 +2,7 @@ package juloo.keyboard2;
 
 import android.os.Handler;
 import android.os.Message;
+import android.view.ViewConfiguration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
@@ -28,6 +29,7 @@ public final class Pointers implements Handler.Callback
   private ArrayList<Pointer> _ptrs = new ArrayList<Pointer>();
   private IPointerEventHandler _handler;
   private Config _config;
+  private float _previewDistance;
   private Pointer _hold_owner;
 
   public Pointers(IPointerEventHandler h, Config c)
@@ -36,6 +38,16 @@ public final class Pointers implements Handler.Callback
     _handler = h;
     _config = c;
   }
+
+  /** Standalone gestures for the editor; no IME configuration or key repeat. */
+  Pointers(IPointerEventHandler h, float swipeDistance)
+  {
+    this(h, null);
+    _previewDistance = swipeDistance;
+  }
+
+  private float swipeDistance() { return _config == null ? _previewDistance : _config.swipe_dist_px; }
+  private float slideStep() { return _config == null ? _previewDistance / 2 : _config.slide_step_px; }
 
   /** Return the list of modifiers currently activated. */
   public Modifiers getModifiers()
@@ -238,6 +250,20 @@ public final class Pointers implements Handler.Callback
     _handler.onPointerDown(value, false);
   }
 
+  /** Activate an already resolved editor choice without requiring a touch gesture. */
+  void activateSelection(KeyboardData.Key key, KeyValue value, Modifiers mods, boolean fromHold)
+  {
+    if (fromHold)
+    {
+      clearLatched();
+      _handler.onPointerUp(value, mods);
+      return;
+    }
+    int id = Integer.MIN_VALUE;
+    _ptrs.add(make_pointer(id, key, value, 0, 0, mods));
+    onTouchUp(id, 0, 0, false);
+  }
+
   static final int[] DIRECTION_TO_INDEX = new int[]{
     7, 2, 2, 6, 6, 4, 4, 8, 8, 3, 3, 5, 5, 1, 1, 7
   };
@@ -309,7 +335,7 @@ public final class Pointers implements Handler.Callback
     float dy = y - ptr.downY;
 
     float dist = Math.abs(dx) + Math.abs(dy);
-    if (dist < _config.swipe_dist_px)
+    if (dist < swipeDistance())
     {
       // Pointer is still on the center.
       if (ptr.gesture == null || !ptr.gesture.is_in_progress())
@@ -445,7 +471,8 @@ public final class Pointers implements Handler.Callback
   {
     int what = (uniqueTimeoutWhat++);
     ptr.timeoutWhat = what;
-    _longpress_handler.sendEmptyMessageDelayed(what, _config.longPressTimeout);
+    _longpress_handler.sendEmptyMessageDelayed(what,
+        _config == null ? ViewConfiguration.getLongPressTimeout() : _config.longPressTimeout);
   }
 
   private void stopLongPress(Pointer ptr)
@@ -498,7 +525,7 @@ public final class Pointers implements Handler.Callback
     if (kv.hasFlagsAny(KeyValue.FLAG_SPECIAL))
       return;
     // For every other keys, key-repeat
-    if (_config.keyrepeat_enabled)
+    if (_config != null && _config.keyrepeat_enabled)
     {
       _handler.onPointerHold(kv, ptr.modifiers, VibratorCompat.Mode.NONE);
       _longpress_handler.sendEmptyMessageDelayed(ptr.timeoutWhat,
@@ -544,7 +571,7 @@ public final class Pointers implements Handler.Callback
         flags |= FLAG_P_CLEAR_LATCHED | FLAG_P_CANT_LOCK;
       flags |= FLAG_P_LATCHABLE;
     }
-    if (_config.double_tap_lock_shift &&
+    if (_config != null && _config.double_tap_lock_shift &&
         kv.hasFlagsAny(KeyValue.FLAG_DOUBLE_TAP_LOCK))
       flags |= FLAG_P_DOUBLE_TAP_LOCK;
     return flags;
@@ -694,11 +721,11 @@ public final class Pointers implements Handler.Callback
       float travelled = Math.abs(x - last_x) + Math.abs(y - last_y);
       if (last_move_ms == -1)
       {
-        if (travelled < (_config.swipe_dist_px + _config.slide_step_px))
+        if (travelled < (swipeDistance() + slideStep()))
           return;
         last_move_ms = System.currentTimeMillis();
       }
-      float current_speed = speed / _config.slide_step_px;
+      float current_speed = speed / slideStep();
       if (slider.isVertical()) {
         d += (y - last_y) * current_speed * direction_y * SPEED_VERTICAL_MULT;
       } else {

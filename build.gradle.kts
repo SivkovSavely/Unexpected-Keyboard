@@ -31,7 +31,7 @@ android {
       manifest.srcFile("AndroidManifest.xml")
       java.srcDirs("srcs/juloo.keyboard2", "vendor/cdict/java/juloo.cdict")
       res.srcDirs("res", "build/generated-resources")
-      assets.srcDirs("assets")
+      assets.srcDirs("assets", layout.buildDirectory.dir("generated-layout-assets"))
     }
 
     named("test") {
@@ -176,10 +176,11 @@ val initDebugKeystore by tasks.registering(Exec::class) {
   commandLine("keytool", "-genkeypair", "-dname", "cn=d, ou=e, o=b, c=ug", "-alias", "debug", "-keypass", "debug0", "-keystore", "debug.keystore", "-keyalg", "rsa", "-storepass", "debug0", "-validity", "10000")
 }
 
-// latn_qwerty_us is used as a raw resource by the custom layout option.
-val copyRawQwertyUS by tasks.registering(Copy::class) {
-  from("srcs/layouts/latn_qwerty_us.xml")
-  into("build/generated-resources/raw")
+// AAPT compiles XML resources; the editor needs the unmodified source bytes.
+val copyLayoutSources by tasks.registering(Sync::class) {
+  from("srcs/layouts")
+  include("*.xml")
+  into(layout.buildDirectory.dir("generated-layout-assets/layout_sources"))
 }
 
 val copyLayoutDefinitions by tasks.registering(Copy::class) {
@@ -189,7 +190,7 @@ val copyLayoutDefinitions by tasks.registering(Copy::class) {
 }
 
 tasks.named("preBuild") {
-  dependsOn(initDebugKeystore, copyRawQwertyUS, copyLayoutDefinitions)
+  dependsOn(initDebugKeystore, copyLayoutSources, copyLayoutDefinitions)
   // 'mustRunAfter' defines ordering between tasks (which is required by
   // Gradle) but doesn't create a dependency. These rules update files that are
   // checked in the repository that don't need to be updated during regular
