@@ -8,7 +8,9 @@ import java.io.FileInputStream;
 import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -130,6 +132,7 @@ public final class Dictionaries
   static Dictionaries _instance = null;
 
   static final String PREF_INSTALLED_DICTS = "installed";
+  static final String PREF_SELECTION_PREFIX = "selection:";
 
   Dictionaries(Context ctx, SharedPreferences prefs)
   {
@@ -173,6 +176,40 @@ public final class Dictionaries
   {
     String lang_tag = (config.device_locales.default_ != null) ?
       config.device_locales.default_.lang_tag : "";
-    return "selection:" + lang_tag + "-" + config.get_current_layout();
+    return PREF_SELECTION_PREFIX + lang_tag + "-" + config.get_current_layout();
+  }
+
+  public void reorder_layouts(List<Integer> old_slots)
+  {
+    reorder_layouts(_shared_prefs, old_slots);
+  }
+
+  static void reorder_layouts(SharedPreferences prefs, List<Integer> old_slots)
+  {
+    Map<String, Integer> new_slots = new HashMap<>();
+    for (int i = 0; i < old_slots.size(); i++)
+      if (old_slots.get(i) != i)
+        new_slots.put(old_slots.get(i).toString(), i);
+
+    SharedPreferences.Editor e = prefs.edit();
+    Map<String, String> moved = new HashMap<>();
+    for (Map.Entry<String, ?> entry : prefs.getAll().entrySet())
+    {
+      String key = entry.getKey();
+      int split = key.lastIndexOf('-') + 1;
+      if (!key.startsWith(PREF_SELECTION_PREFIX) || split <= PREF_SELECTION_PREFIX.length()
+          || !(entry.getValue() instanceof String))
+        continue;
+      Integer slot = new_slots.get(key.substring(split));
+      if (slot != null)
+      {
+        e.remove(key);
+        moved.put(key.substring(0, split) + slot, (String)entry.getValue());
+      }
+    }
+    // Write after staging all removals, so rotations and swaps keep both values.
+    for (Map.Entry<String, String> entry : moved.entrySet())
+      e.putString(entry.getKey(), entry.getValue());
+    e.apply();
   }
 }

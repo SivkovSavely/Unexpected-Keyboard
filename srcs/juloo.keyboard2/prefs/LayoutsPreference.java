@@ -1,15 +1,22 @@
 package juloo.keyboard2.prefs;
 
+import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.Resources;
 import android.content.res.TypedArray;
+import android.preference.Preference;
 import android.util.AttributeSet;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ListView;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import juloo.keyboard2.*;
+import juloo.keyboard2.dict.Dictionaries;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -130,6 +137,96 @@ public class LayoutsPreference extends ListGroupPreference<LayoutsPreference.Lay
     if (prev_btn == null)
       return new LayoutsAddButton(getContext());
     return prev_btn;
+  }
+
+  @Override
+  void reattach()
+  {
+    super.reattach();
+    if (!_attached || _values.size() < 2)
+      return;
+    Preference reorder = new Preference(getContext());
+    reorder.setTitle(R.string.pref_layouts_reorder);
+    reorder.setPersistent(false);
+    reorder.setOnPreferenceClickListener(pref -> {
+      show_reorder_dialog();
+      return true;
+    });
+    addPreference(reorder);
+  }
+
+  void show_reorder_dialog()
+  {
+    Context ctx = getContext();
+    List<Layout> layouts = new ArrayList<>(_values);
+    List<Integer> original = new ArrayList<>();
+    for (int i = 0; i < layouts.size(); i++)
+      original.add(i);
+    List<Integer> order = new ArrayList<>(original);
+
+    LinearLayout content = new LinearLayout(ctx);
+    content.setOrientation(LinearLayout.VERTICAL);
+    ListView list = new ListView(ctx);
+    list.setChoiceMode(ListView.CHOICE_MODE_SINGLE);
+    content.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+    LinearLayout controls = new LinearLayout(ctx);
+    content.addView(controls);
+    Button up = new Button(ctx);
+    up.setText(R.string.pref_layouts_move_up);
+    controls.addView(up, new LinearLayout.LayoutParams(0, -2, 1));
+    Button down = new Button(ctx);
+    down.setText(R.string.pref_layouts_move_down);
+    controls.addView(down, new LinearLayout.LayoutParams(0, -2, 1));
+
+    ArrayAdapter<String> adapter = new ArrayAdapter<>(ctx,
+        android.R.layout.simple_list_item_single_choice);
+    list.setAdapter(adapter);
+    Runnable update_buttons = () -> {
+      int selected = list.getCheckedItemPosition();
+      up.setEnabled(selected > 0);
+      down.setEnabled(selected >= 0 && selected < order.size() - 1);
+    };
+    Runnable refresh_rows = () -> {
+      adapter.setNotifyOnChange(false);
+      adapter.clear();
+      for (int i = 0; i < order.size(); i++)
+        adapter.add(label_of_value(layouts.get(order.get(i)), i));
+      adapter.notifyDataSetChanged();
+    };
+    refresh_rows.run();
+    list.setItemChecked(0, true);
+    update_buttons.run();
+    list.setOnItemClickListener((parent, view, position, id) -> update_buttons.run());
+    android.view.View.OnClickListener move = view -> {
+      int from = list.getCheckedItemPosition();
+      int to = from + (view == up ? -1 : 1);
+      if (from < 0 || to < 0 || to >= order.size())
+        return;
+      Collections.swap(order, from, to);
+      refresh_rows.run();
+      list.setItemChecked(to, true);
+      list.smoothScrollToPosition(to);
+      update_buttons.run();
+    };
+    up.setOnClickListener(move);
+    down.setOnClickListener(move);
+    new AlertDialog.Builder(ctx)
+      .setTitle(R.string.pref_layouts_reorder)
+      .setView(content)
+      .setNegativeButton(android.R.string.cancel, null)
+      .setPositiveButton(R.string.pref_layouts_apply_order, (dialog, button) -> {
+        if (order.equals(original))
+          return;
+        List<Layout> reordered = new ArrayList<>(layouts.size());
+        for (int old_slot : order)
+          reordered.add(layouts.get(old_slot));
+        SharedPreferences ime = DirectBootAwarePreferences.get_shared_preferences(ctx);
+        // The IME refreshes its dictionary when the layout settings change.
+        Dictionaries.instance(ctx).reorder_layouts(order);
+        DirectBootAwarePreferences.save_reordered_layouts(getSharedPreferences(),
+            ime, save_to_string(reordered, SERIALIZER), order);
+        set_values(reordered, false);
+      }).show();
   }
 
   @Override

@@ -196,8 +196,8 @@ public final class Config
     extra_keys_param = ExtraKeysPreference.get_extra_keys(_prefs);
     extra_keys_custom = CustomExtraKeysPreference.get(_prefs);
     selected_number_layout = NumberLayout.of_string(_prefs.getString("number_entry_layout", "pin"));
-    current_layout_narrow = _prefs.getInt("current_layout_portrait", 0);
-    current_layout_wide = _prefs.getInt("current_layout_landscape", 0);
+    current_layout_narrow = _prefs.getInt(DirectBootAwarePreferences.CURRENT_LAYOUT_PORTRAIT, 0);
+    current_layout_wide = _prefs.getInt(DirectBootAwarePreferences.CURRENT_LAYOUT_LANDSCAPE, 0);
     circle_sensitivity = Integer.valueOf(_prefs.getString("circle_sensitivity", "2"));
     clipboard_history_enabled = _prefs.getBoolean("clipboard_history_enabled", false);
     clipboard_history_duration = Integer.parseInt(_prefs.getString("clipboard_history_duration", "5"));
@@ -222,8 +222,8 @@ public final class Config
       current_layout_narrow = l;
 
     SharedPreferences.Editor e = _prefs.edit();
-    e.putInt("current_layout_portrait", current_layout_narrow);
-    e.putInt("current_layout_landscape", current_layout_wide);
+    e.putInt(DirectBootAwarePreferences.CURRENT_LAYOUT_PORTRAIT, current_layout_narrow);
+    e.putInt(DirectBootAwarePreferences.CURRENT_LAYOUT_LANDSCAPE, current_layout_wide);
     e.apply();
   }
 

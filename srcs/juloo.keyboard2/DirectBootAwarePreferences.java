@@ -4,11 +4,15 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build.VERSION;
 import android.preference.PreferenceManager;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 public final class DirectBootAwarePreferences
 {
+  static final String CURRENT_LAYOUT_PORTRAIT = "current_layout_portrait";
+  static final String CURRENT_LAYOUT_LANDSCAPE = "current_layout_landscape";
+
   /* On API >= 24, preferences are read from the device protected storage. This
    * storage is less protected than the default, no personnal or sensitive
    * information is stored there (only the keyboard settings). This storage is
@@ -31,7 +35,25 @@ public final class DirectBootAwarePreferences
       SharedPreferences src)
   {
     if (VERSION.SDK_INT >= 24)
-      copy_shared_preferences(src, get_protected_prefs(context));
+      copy_shared_preferences(src, get_protected_prefs(context), false);
+  }
+
+  /** Persist the order and the remapped current slots together in the IME store. */
+  public static void save_reordered_layouts(SharedPreferences settings,
+      SharedPreferences ime, String layouts, List<Integer> old_slots)
+  {
+    SharedPreferences.Editor e = ime.edit().putString("layouts", layouts);
+    for (String key : new String[] { CURRENT_LAYOUT_PORTRAIT, CURRENT_LAYOUT_LANDSCAPE })
+    {
+      int old_slot = ime.getInt(key, 0);
+      // As after removal, an invalid index effectively selects the first layout.
+      if (old_slot < 0 || old_slot >= old_slots.size())
+        old_slot = 0;
+      e.putInt(key, old_slots.indexOf(old_slot));
+    }
+    e.apply();
+    if (settings != ime)
+      settings.edit().putString("layouts", layouts).apply();
   }
 
   /** Load the default preferences. */
@@ -67,15 +89,20 @@ public final class DirectBootAwarePreferences
       return;
     }
     prefs.edit().putBoolean("need_migration", false).apply();
-    copy_shared_preferences(prefs, protected_prefs);
+    copy_shared_preferences(prefs, protected_prefs, true);
   }
 
-  static void copy_shared_preferences(SharedPreferences src, SharedPreferences dst)
+  static void copy_shared_preferences(SharedPreferences src, SharedPreferences dst,
+      boolean migrating)
   {
     SharedPreferences.Editor e = dst.edit();
     Map<String, ?> entries = src.getAll();
     for (String k : entries.keySet())
     {
+      // These indices belong to the IME, not the settings activity's copy.
+      if ((k.equals(CURRENT_LAYOUT_PORTRAIT) || k.equals(CURRENT_LAYOUT_LANDSCAPE))
+          && (!migrating || dst.contains(k)))
+        continue;
       Object v = entries.get(k);
       if (v instanceof Boolean)
         e.putBoolean(k, (Boolean)v);
