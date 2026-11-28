@@ -311,6 +311,21 @@ public final class KeyboardData
         locale_extra_keys);
   }
 
+  String spacebar_label(KeyValue modified, boolean text_layout)
+  {
+    if (!text_layout || name == null || modified == null
+        || modified.getKind() != KeyValue.Kind.Editing
+        || modified.getEditing() != KeyValue.Editing.SPACE_BAR)
+      return null;
+    for (int i = 0; i < name.length(); i++)
+    {
+      char c = name.charAt(i);
+      if (!Character.isWhitespace(c) && !Character.isSpaceChar(c))
+        return name;
+    }
+    return null;
+  }
+
   public static class Row
   {
     public final List<Key> keys;

@@ -24,6 +24,7 @@ public class Keyboard2View extends View
   implements View.OnTouchListener, Pointers.IPointerEventHandler
 {
   private KeyboardData _keyboard;
+  private boolean _text_layout;
 
   /** The key holding the shift key is used to set shift state from
       autocapitalisation. */
@@ -75,7 +76,7 @@ public class Keyboard2View extends View
     if (layout_id == 0)
       reset();
     else
-      setKeyboard(KeyboardData.load(getResources(), layout_id));
+      setKeyboard(KeyboardData.load(getResources(), layout_id), false);
   }
 
   private Window getParentWindow(Context context)
@@ -104,9 +105,10 @@ public class Keyboard2View extends View
     setSystemUiVisibility(uiFlags);
   }
 
-  public void setKeyboard(KeyboardData kw)
+  public void setKeyboard(KeyboardData kw, boolean text_layout)
   {
     _keyboard = kw;
+    _text_layout = text_layout;
     _shift_key = _keyboard.findKeyWithValue(KeyValue.SHIFT);
     _compose_key = _keyboard.findKeyWithValue(KeyValue.COMPOSE);
     KeyModifier.set_modmap(_keyboard.modmap);
@@ -377,7 +379,7 @@ public class Keyboard2View extends View
           }
         drawKeyFrame(canvas, x, y, keyW, keyH, tc_key);
         if (k.keys[0] != null)
-          drawLabel(canvas, k.keys[0], keyW / 2f + x, y, keyH, isKeyDown, tc_key);
+          drawLabel(canvas, k, x, y, keyW, keyH, isKeyDown, tc_key);
         for (int i = 1; i < 9; i++)
         {
           if (k.keys[i] != null)
@@ -449,15 +451,36 @@ public class Keyboard2View extends View
     return sublabel ? _theme.subLabelColor : _theme.labelColor;
   }
 
-  private void drawLabel(Canvas canvas, KeyValue kv, float x, float y,
-      float keyH, boolean isKeyDown, Theme.Computed.Key tc)
+  private void drawLabel(Canvas canvas, KeyboardData.Key key, float x, float y,
+      float keyW, float keyH, boolean isKeyDown, Theme.Computed.Key tc)
   {
-    kv = modifyKey(kv, _mods);
+    KeyValue kv = modifyKey(key.keys[0], _mods);
     if (kv == null)
       return;
     float textSize = scaleTextSize(kv, true);
-    Paint p = tc.label_paint(kv.hasFlagsAny(KeyValue.FLAG_KEY_FONT), labelColor(kv, isKeyDown, false), textSize);
-    canvas.drawText(kv.getString(), x, (keyH - p.ascent() - p.descent()) / 2f + y, p);
+    int color = labelColor(kv, isKeyDown, false);
+    String label = _keyboard.spacebar_label(kv, _text_layout);
+    Paint p;
+    if (label == null)
+    {
+      label = kv.getString();
+      p = tc.label_paint(kv.hasFlagsAny(KeyValue.FLAG_KEY_FONT), color, textSize);
+    }
+    else
+    {
+      p = tc.label_paint(false, color, textSize);
+      // Keep room for side swipes without shrinking long names to illegibility.
+      float side = (key.keys[5] != null || key.keys[6] != null) ? _subLabelSize : 0f;
+      float maxWidth = keyW - 2f * Math.min(_config.keyPadding + side, keyW / 3f);
+      if (p.measureText(label) > maxWidth)
+      {
+        android.text.TextPaint paint = new android.text.TextPaint(p);
+        label = android.text.TextUtils.ellipsize(label, paint,
+            Math.max(0f, maxWidth), android.text.TextUtils.TruncateAt.END).toString();
+      }
+    }
+    canvas.drawText(label, x + keyW / 2f,
+        (keyH - p.ascent() - p.descent()) / 2f + y, p);
   }
 
   private void drawSubLabel(Canvas canvas, KeyValue kv, float x, float y,

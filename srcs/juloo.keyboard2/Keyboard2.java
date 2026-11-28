@@ -80,6 +80,11 @@ public class Keyboard2 extends InputMethodService
     return LayoutModifier.modify_layout(current_layout_unmodified());
   }
 
+  private void refresh_keyboard_layout()
+  {
+    _keyboard_layout_view.setKeyboard(current_layout(), _currentSpecialLayout == null);
+  }
+
   void setTextLayout(int l)
   {
     _config.set_current_layout(l);
@@ -87,7 +92,7 @@ public class Keyboard2 extends InputMethodService
     // The active dictionary depends on the current layout.
     refresh_current_dictionary();
     refresh_candidates_view();
-    _keyboard_layout_view.setKeyboard(current_layout());
+    refresh_keyboard_layout();
   }
 
   void incrTextLayout(int delta)
@@ -99,7 +104,7 @@ public class Keyboard2 extends InputMethodService
   void setSpecialLayout(KeyboardData l)
   {
     _currentSpecialLayout = l;
-    _keyboard_layout_view.setKeyboard(l);
+    _keyboard_layout_view.setKeyboard(l, false);
   }
 
   KeyboardData loadLayout(int layout_id)
@@ -220,7 +225,7 @@ public class Keyboard2 extends InputMethodService
     _candidates_view.setVisibility(should_show ? View.VISIBLE : View.GONE);
   }
 
-  /** Might re-create the keyboard view. [_keyboard_layout_view.setKeyboard()] and
+  /** Might re-create the keyboard view. [refresh_keyboard_layout()] and
       [setInputView()] must be called soon after. */
   private void refresh_config()
   {
@@ -265,7 +270,7 @@ public class Keyboard2 extends InputMethodService
     _config.editor_config.refresh(info, getResources());
     refresh_config();
     _currentSpecialLayout = refresh_special_layout();
-    _keyboard_layout_view.setKeyboard(current_layout());
+    refresh_keyboard_layout();
     _keyeventhandler.started();
     setInputView(_keyboard_container_view);
     Logs.debug_startup_input_view(info, _config);
@@ -357,7 +362,7 @@ public class Keyboard2 extends InputMethodService
     refreshSubtypeImm();
     refresh_current_dictionary();
     refresh_candidates_view();
-    _keyboard_layout_view.setKeyboard(current_layout());
+    refresh_keyboard_layout();
   }
 
   @Override
@@ -380,7 +385,7 @@ public class Keyboard2 extends InputMethodService
   public void onSharedPreferenceChanged(SharedPreferences _prefs, String _key)
   {
     refresh_config();
-    _keyboard_layout_view.setKeyboard(current_layout());
+    refresh_keyboard_layout();
   }
 
   @Override
@@ -438,7 +443,7 @@ public class Keyboard2 extends InputMethodService
 
         case SWITCH_TEXT:
           _currentSpecialLayout = null;
-          _keyboard_layout_view.setKeyboard(current_layout());
+          refresh_keyboard_layout();
           break;
 
         case SWITCH_NUMERIC:
