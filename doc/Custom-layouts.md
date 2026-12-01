@@ -124,6 +124,8 @@ Each `value` uses the same [key value syntax](Possible-key-values.md) as taps an
 
 **Settings → Typing → Hold for alternatives** (`hold_popup_enabled`, off by default) enables popups on built-in layouts. QWERTY (US) includes curated accent choices; otherwise ordinary text keys can offer their visible text swipes, excluding `loc` entries. Custom `<hold>` entries work regardless of this setting; custom keys do not automatically turn their swipes into hold options.
 
+Without a popup, holding a letter, digit, or other text key types it once on release. **Key repeat on long press** applies to deletion and navigation keys such as Backspace and the arrow keys.
+
 ### Layout
 A key may have the following properties to control the row's layout:
 * `width`: The width of the key, a positive floating-point value. It defaults to 1.0

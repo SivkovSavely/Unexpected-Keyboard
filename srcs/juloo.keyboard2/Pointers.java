@@ -344,6 +344,7 @@ public final class Pointers implements Handler.Callback
       ptr.gesture.moved_to_center();
       ptr.value = apply_gesture(ptr, ptr.gesture.get_gesture());
       ptr.flags = 0;
+      resumeRepeatAfterSwipe(ptr);
 
     }
     else
@@ -367,6 +368,8 @@ public final class Pointers implements Handler.Callback
           // Start sliding mode
           if (new_value.getKind() == KeyValue.Kind.Slider)
             startSliding(ptr, x, y, dx, dy, new_value);
+          else
+            resumeRepeatAfterSwipe(ptr);
           _handler.onPointerDown(new_value, true);
         }
 
@@ -486,6 +489,13 @@ public final class Pointers implements Handler.Callback
     startLongPress(ptr);
   }
 
+  private void resumeRepeatAfterSwipe(Pointer ptr)
+  {
+    if (_config != null && _config.keyrepeat_enabled && ptr.value != null
+        && ptr.value.repeatsOnHold() && !_longpress_handler.hasMessages(ptr.timeoutWhat))
+      startLongPress(ptr);
+  }
+
   /** A pointer is long pressing. */
   private void handleLongPress(Pointer ptr)
   {
@@ -521,11 +531,7 @@ public final class Pointers implements Handler.Callback
       _handler.onPointerDown(kv, true);
       return;
     }
-    // Special keys
-    if (kv.hasFlagsAny(KeyValue.FLAG_SPECIAL))
-      return;
-    // For every other keys, key-repeat
-    if (_config != null && _config.keyrepeat_enabled)
+    if (_config != null && _config.keyrepeat_enabled && kv.repeatsOnHold())
     {
       _handler.onPointerHold(kv, ptr.modifiers, VibratorCompat.Mode.NONE);
       _longpress_handler.sendEmptyMessageDelayed(ptr.timeoutWhat,

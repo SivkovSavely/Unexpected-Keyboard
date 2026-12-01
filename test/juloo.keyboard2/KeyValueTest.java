@@ -24,6 +24,24 @@ public class KeyValueTest
   }
 
   @Test
+  public void typing_and_one_shot_actions_do_not_repeat_on_hold()
+  {
+    for (String name : new String[] { "q", "\u00e9", "1", "\u0661", "!", "space", "enter", "paste" })
+      assertFalse(name, key(name).repeatsOnHold());
+    assertFalse(str("hello").repeatsOnHold());
+    assertFalse(key("a").withKeyevent(KeyEvent.KEYCODE_A).repeatsOnHold());
+    assertFalse(key("1").withKeyevent(KeyEvent.KEYCODE_1).repeatsOnHold());
+  }
+
+  @Test
+  public void deletion_and_navigation_repeat_on_hold()
+  {
+    for (String name : new String[] { "backspace", "delete", "delete_word",
+        "forward_delete_word", "up", "down", "left", "right", "home", "end", "page_up", "page_down" })
+      assertTrue(name, key(name).repeatsOnHold());
+  }
+
+  @Test
   public void numpad_script()
   {
     assertEquals(apply_numpad_script("hindu-arabic"), "٠١٢٣٤٥٦٧٨٩");

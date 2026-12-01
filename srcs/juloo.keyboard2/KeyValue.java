@@ -167,6 +167,34 @@ public final class KeyValue implements Comparable<KeyValue>
     return ((_code & has) != 0);
   }
 
+  boolean repeatsOnHold()
+  {
+    if (hasFlagsAny(FLAG_SPECIAL))
+      return false;
+    switch (getKind())
+    {
+      case Editing:
+        switch (getEditing())
+        {
+          case BACKSPACE: case DELETE_WORD: case FORWARD_DELETE_WORD:
+            return true;
+          default: return false;
+        }
+      case Keyevent:
+        switch (getKeyevent())
+        {
+          case KeyEvent.KEYCODE_DEL: case KeyEvent.KEYCODE_FORWARD_DEL:
+          case KeyEvent.KEYCODE_DPAD_UP: case KeyEvent.KEYCODE_DPAD_DOWN:
+          case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_DPAD_RIGHT:
+          case KeyEvent.KEYCODE_MOVE_HOME: case KeyEvent.KEYCODE_MOVE_END:
+          case KeyEvent.KEYCODE_PAGE_UP: case KeyEvent.KEYCODE_PAGE_DOWN:
+            return true;
+          default: return false;
+        }
+      default: return false;
+    }
+  }
+
   /** The string to render on the keyboard.
       When [getKind() == Kind.String], also the string to send. */
   public String getString()
