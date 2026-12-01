@@ -100,7 +100,8 @@ public final class LayoutEditorActivity extends Activity implements LayoutEditor
       Insets i = window.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
           | WindowInsetsCompat.Type.ime());
       v.setPadding(i.left + dp(8), i.top, i.right + dp(8), i.bottom);
-      return window;
+      // The settings theme would otherwise apply the same insets to child views.
+      return WindowInsetsCompat.CONSUMED;
     });
     setContentView(root);
     LinearLayout actions = new LinearLayout(this);
