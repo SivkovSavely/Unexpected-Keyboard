@@ -1,7 +1,6 @@
 package juloo.keyboard2;
 
 import android.os.Handler;
-import android.text.InputType;
 import android.view.inputmethod.InputConnection;
 import android.view.KeyEvent;
 
@@ -33,18 +32,35 @@ public final class Autocapitalisation
    */
   public void started(Config config, InputConnection ic)
   {
+    _handler.removeCallbacks(delayed_callback);
     _ic = ic;
     EditorConfig ec = config.editor_config;
-    if (!config.autocapitalisation || ec.caps_mode == 0)
-    {
-      _enabled = false;
-      return;
-    }
-    _enabled = true;
+    _cursor = ec.initial_sel_start;
     _caps_mode = ec.caps_mode;
-    _should_enable_shift = ec.caps_initially_enabled;
-    _should_update_caps_mode = ec.caps_initially_updated;
+    _enabled = config.autocapitalisation && _caps_mode != 0;
+    _should_update_caps_mode = false;
+    _should_enable_shift = _enabled && ec.caps_initially_enabled;
+    if (!_enabled)
+      return;
+    if (ec.caps_initially_updated && ic != null)
+    {
+      // Some connections report zero caps mode when input first starts.
+      _should_enable_shift = ic.getCursorCapsMode(_caps_mode) != 0
+        || (_cursor == 0 && ec.initial_sel_end == 0 && initially_empty(ec, ic));
+    }
     callback_now(true);
+  }
+
+  private static boolean initially_empty(EditorConfig ec, InputConnection ic)
+  {
+    if (ec.initial_text_before_cursor == null && ec.initial_text_after_cursor == null)
+      return is_empty(ic.getTextBeforeCursor(1, 0)) && is_empty(ic.getTextAfterCursor(1, 0));
+    return is_empty(ec.initial_text_before_cursor) && is_empty(ec.initial_text_after_cursor);
+  }
+
+  private static boolean is_empty(CharSequence text)
+  {
+    return text != null && text.length() == 0;
   }
 
   public void typed(CharSequence c)
