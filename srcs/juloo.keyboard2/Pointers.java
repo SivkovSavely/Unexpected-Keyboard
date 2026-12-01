@@ -31,6 +31,8 @@ public final class Pointers implements Handler.Callback
   private Config _config;
   private float _previewDistance;
   private Pointer _hold_owner;
+  /** The current Shift press or the last uninterrupted manual Shift latch. */
+  private Pointer _shiftTap;
 
   public Pointers(IPointerEventHandler h, Config c)
   {
@@ -78,6 +80,7 @@ public final class Pointers implements Handler.Callback
       stopLongPress(p);
     _ptrs.clear();
     _hold_owner = null;
+    _shiftTap = null;
   }
 
   public boolean isKeyDown(KeyboardData.Key k)
@@ -154,11 +157,14 @@ public final class Pointers implements Handler.Callback
     return _hold_owner == null ? null : _hold_owner.holdPopup;
   }
 
-  public void onTouchUp(int pointerId, float x, float y, boolean cancelled)
+  public void onTouchUp(int pointerId, float x, float y, boolean cancelled, long eventTime)
   {
     Pointer ptr = getPtr(pointerId);
     if (ptr == null)
       return;
+    boolean shiftTap = ptr == _shiftTap
+        && eventTime - ptr.shiftTapTime <= ViewConfiguration.getTapTimeout();
+    _shiftTap = null;
     if (ptr == _hold_owner || cancelled)
     {
       KeyValue selected = (ptr == _hold_owner && !cancelled) ? ptr.holdPopup.valueAt(x, y) : null;
@@ -189,11 +195,18 @@ public final class Pointers implements Handler.Callback
       ptr.gesture.pointer_up();
     }
     Pointer latched = getLatched(ptr);
+    if (latched != null && ptr.hasFlagsAny(FLAG_P_LOCKED)
+        && ptr_value.hasFlagsAny(KeyValue.FLAG_DOUBLE_TAP_LOCK)
+        && !latched.hasFlagsAny(FLAG_P_LOCKED))
+    {
+      // Keep the Shift pointer just locked by the hold, not the old latch.
+      removePtr(latched);
+      latched = null;
+    }
     if (latched != null) // Already latched
     {
       removePtr(ptr); // Remove dupplicate
-      // Toggle lockable key, except if it's a fake pointer
-      if ((latched.flags & (FLAG_P_FAKE | FLAG_P_DOUBLE_TAP_LOCK)) == FLAG_P_DOUBLE_TAP_LOCK)
+      if (shiftTap && ptr.shiftDoubleTap)
         lockPointer(latched, false);
       else // Otherwise, unlatch
       {
@@ -208,6 +221,11 @@ public final class Pointers implements Handler.Callback
         clearLatched();
       ptr.flags |= FLAG_P_LATCHED;
       ptr.pointerId = -1;
+      if (shiftTap && !ptr.hasFlagsAny(FLAG_P_LOCKED))
+      {
+        ptr.shiftTapTime = eventTime;
+        _shiftTap = ptr;
+      }
       _handler.onPointerFlagsChanged(false);
     }
     else
@@ -234,17 +252,29 @@ public final class Pointers implements Handler.Callback
     return false;
   }
 
-  public void onTouchDown(float x, float y, int pointerId, KeyboardData.Key key)
+  public void onTouchDown(float x, float y, int pointerId, KeyboardData.Key key, long eventTime)
   {
+    Pointer previousShiftTap = _shiftTap;
+    _shiftTap = null;
     // Ignore new presses while a sliding key is active. On some devices, ghost
     // touch events can happen while the pointer travels on top of other keys.
-    if (_hold_owner != null || isSliding())
+    if (key == null || _hold_owner != null || isSliding())
       return;
     // Don't take latched modifiers into account if an other key is pressed.
     // The other key already "own" the latched modifiers and will clear them.
     Modifiers mods = getModifiers(isOtherPointerDown());
     KeyValue value = _handler.modifyKey(key.keys[0], mods);
     Pointer ptr = make_pointer(pointerId, key, value, x, y, mods);
+    if (ptr.hasFlagsAny(FLAG_P_DOUBLE_TAP_LOCK))
+    {
+      if (previousShiftTap != null && previousShiftTap == getLatched(ptr))
+      {
+        long gap = eventTime - previousShiftTap.shiftTapTime;
+        ptr.shiftDoubleTap = gap >= 0 && gap <= ViewConfiguration.getDoubleTapTimeout();
+      }
+      ptr.shiftTapTime = eventTime;
+      _shiftTap = ptr;
+    }
     _ptrs.add(ptr);
     startLongPress(ptr);
     _handler.onPointerDown(value, false);
@@ -261,7 +291,7 @@ public final class Pointers implements Handler.Callback
     }
     int id = Integer.MIN_VALUE;
     _ptrs.add(make_pointer(id, key, value, 0, 0, mods));
-    onTouchUp(id, 0, 0, false);
+    onTouchUp(id, 0, 0, false, 0);
   }
 
   static final int[] DIRECTION_TO_INDEX = new int[]{
@@ -349,6 +379,7 @@ public final class Pointers implements Handler.Callback
     }
     else
     { // Pointer is on a quadrant.
+      _shiftTap = null;
       // See [getKeyAtDirection()] for the meaning. The starting point on the
       // circle is the top direction.
       double a = Math.atan2(dy, dx) + Math.PI;
@@ -642,6 +673,8 @@ public final class Pointers implements Handler.Callback
     public float x, y;
     public boolean holdChecked;
     public HoldPopup holdPopup;
+    public long shiftTapTime;
+    public boolean shiftDoubleTap;
     /** Modifier flags at the time the key was pressed. */
     public Modifiers modifiers;
     /** See [FLAG_P_*] flags. */

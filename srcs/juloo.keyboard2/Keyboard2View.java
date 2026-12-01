@@ -214,7 +214,7 @@ public class Keyboard2View extends View
       case MotionEvent.ACTION_POINTER_UP:
         p = event.getActionIndex();
         _pointers.onTouchUp(event.getPointerId(p), event.getX(p), event.getY(p),
-            (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0);
+            (event.getFlags() & MotionEvent.FLAG_CANCELED) != 0, event.getEventTime());
         break;
       case MotionEvent.ACTION_DOWN:
       case MotionEvent.ACTION_POINTER_DOWN:
@@ -222,8 +222,7 @@ public class Keyboard2View extends View
         float tx = event.getX(p);
         float ty = event.getY(p);
         KeyboardData.Key key = getKeyAtPosition(tx, ty);
-        if (key != null)
-          _pointers.onTouchDown(tx, ty, event.getPointerId(p), key);
+        _pointers.onTouchDown(tx, ty, event.getPointerId(p), key, event.getEventTime());
         break;
       case MotionEvent.ACTION_MOVE:
         for (p = 0; p < event.getPointerCount(); p++)

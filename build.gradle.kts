@@ -11,6 +11,7 @@ dependencies {
   implementation("androidx.core:core:1.16.0") // Version 1.17.0 available with sdk 36
   testImplementation("junit:junit:4.13.2")
   testImplementation("net.sf.kxml:kxml2:2.3.0")
+  testImplementation("org.robolectric:robolectric:4.15.1")
 }
 
 android {
@@ -25,6 +26,8 @@ android {
     versionName = "2.2.1"
     vectorDrawables.generatedDensities() // Reproducibility
   }
+
+  testOptions.unitTests.isIncludeAndroidResources = true
 
   sourceSets {
     named("main") {

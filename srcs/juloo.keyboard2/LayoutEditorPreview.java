@@ -252,7 +252,7 @@ final class LayoutEditorPreview extends View implements Pointers.IPointerEventHa
     canvas.drawText(label, x, y - (paint.ascent() + paint.descent()) / 2, paint);
   }
 
-  private void hit(float x, float y, int id)
+  private void hit(float x, float y, int id, long eventTime)
   {
     float w = unitWidth(), h = unitHeight(), top = inset();
     for (int r = 0; r < rowCount(); r++)
@@ -271,7 +271,7 @@ final class LayoutEditorPreview extends View implements Pointers.IPointerEventHa
           if (x >= left && x < right)
           {
             if (trying)
-              pointers.onTouchDown(x, y, id, key);
+              pointers.onTouchDown(x, y, id, key, eventTime);
             else if (r < keyboard.rows.size())
               listener.selectKey(r, c);
             return;
@@ -295,7 +295,7 @@ final class LayoutEditorPreview extends View implements Pointers.IPointerEventHa
       if (event.getActionMasked() == MotionEvent.ACTION_UP)
       {
         performClick();
-        hit(x, y, -1);
+        hit(x, y, -1, event.getEventTime());
       }
       return true;
     }
@@ -303,13 +303,13 @@ final class LayoutEditorPreview extends View implements Pointers.IPointerEventHa
     switch (event.getActionMasked())
     {
       case MotionEvent.ACTION_DOWN:
-      case MotionEvent.ACTION_POINTER_DOWN: hit(x, y, id); break;
+      case MotionEvent.ACTION_POINTER_DOWN: hit(x, y, id, event.getEventTime()); break;
       case MotionEvent.ACTION_MOVE:
         for (int p = 0; p < event.getPointerCount(); p++)
           pointers.onTouchMove(event.getX(p), event.getY(p), event.getPointerId(p));
         break;
       case MotionEvent.ACTION_UP:
-      case MotionEvent.ACTION_POINTER_UP: pointers.onTouchUp(id, x, y, false); break;
+      case MotionEvent.ACTION_POINTER_UP: pointers.onTouchUp(id, x, y, false, event.getEventTime()); break;
       case MotionEvent.ACTION_CANCEL: pointers.onTouchCancel(); break;
     }
     return true;
