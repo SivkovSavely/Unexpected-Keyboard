@@ -487,7 +487,7 @@ public class Keyboard2View extends View
       _hold_popup_paint.setColor((selected ? _theme.colorKeyActivated : _theme.colorKey) | 0xFF000000);
       canvas.drawRoundRect(left + inset, popup.top + inset, left + popup.cellWidth - inset,
           bottom - inset, 2 * inset, 2 * inset, _hold_popup_paint);
-      String label = control ? popup.pageLabel() : value.getString();
+      String label = control ? popup.pageLabel() : value.displayLabel();
       boolean keyFont = value != null && value.hasFlagsAny(KeyValue.FLAG_KEY_FONT);
       float size = Math.min(control ? _subLabelSize : scaleTextSize(value, true), popup.height * 0.65f);
       Paint p = _tc.key.label_paint(keyFont, selected ? _theme.activatedColor : _theme.labelColor, size);
@@ -565,7 +565,7 @@ public class Keyboard2View extends View
     Paint p;
     if (label == null)
     {
-      label = kv.getString();
+      label = kv.displayLabel();
       p = tc.label_paint(kv.hasFlagsAny(KeyValue.FLAG_KEY_FONT), color, textSize);
     }
     else
@@ -605,7 +605,7 @@ public class Keyboard2View extends View
       x += keyW / 2f;
     else
       x += (a == Paint.Align.LEFT) ? subPadding : keyW - subPadding;
-    String label = kv.getString();
+    String label = kv.displayLabel();
     int label_len = label.length();
     // Limit the label of string keys to 3 characters
     if (label_len > 3 && kv.getKind() == KeyValue.Kind.String)

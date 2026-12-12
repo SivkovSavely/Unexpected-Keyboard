@@ -1,4 +1,9 @@
 # Custom layouts
+
+In the visual editor, use **…** beside a gesture to choose a special key. **Add key** keeps the same field focused on the new key. Swipe fields start at up and run counterclockwise.
+
+Isolated combining marks automatically display on a dotted circle. For a modifier letter such as `ᶭ`, enter the letter and choose **… > Show dotted circle (display only)**. This writes `◌ᶭ:ᶭ` using the existing label syntax. Only `ᶭ` is typed. For a dead key that modifies the next letter instead, choose an accent action such as `accent_aigu`.
+
 In Settings (swipe the gear icon), tap _Add an alternate layout_, then pick _Custom layout_ to start from a US QWERTY template. Tap an existing custom layout to edit it. To start from any named built-in layout or another custom layout, use _Clone a layout_ in Settings. Saving a clone adds a separate layout without changing the original.
 
 The editor works offline. In _Visual_, tap a preview key to edit it, or use the _Edit_ selector to switch between keyboard metadata, rows, keys, and modifier mappings. Use _XML_ to edit or copy the source directly. The preview updates when the draft is valid; if an edit introduces an error, the editor keeps showing the last valid preview and disables _Save_ until the error is fixed.

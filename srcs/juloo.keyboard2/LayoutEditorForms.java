@@ -22,6 +22,7 @@ import org.w3c.dom.Node;
 final class LayoutEditorForms
 {
   private static final int KEYBOARD = 0, ROW = 1, KEY = 2, MODMAP = 3;
+  static final int[] FIELD_ORDER = {0, 7, 1, 5, 3, 8, 4, 6, 2};
   static final int[] DIRECTIONS = { R.string.layout_editor_center,
     R.string.layout_editor_nw, R.string.layout_editor_ne, R.string.layout_editor_sw, R.string.layout_editor_se,
     R.string.layout_editor_w, R.string.layout_editor_e, R.string.layout_editor_n, R.string.layout_editor_s };
@@ -152,10 +153,14 @@ final class LayoutEditorForms
         i -> { key = i; hold = 0; render(false); });
     LinearLayout actions = actions();
     activity.action(actions, R.string.layout_editor_add_key, () -> {
+      View focused = host.findFocus();
+      Object field = focused instanceof EditText ? focused.getTag() : null;
       add(parent, "key").setAttribute("c", "a");
       key = keys.size();
       hold = 0;
       restructure();
+      EditText next = field == null ? null : host.findViewWithTag(field);
+      if (next != null && next.requestFocus()) next.selectAll();
     });
     if (key < 0)
       return;
@@ -180,9 +185,9 @@ final class LayoutEditorForms
             }).show();
       });
     movement(selected, keys, key, i -> key = i);
-    for (int slot : new int[] {0, 7, 2, 6, 4, 8, 3, 5, 1})
+    for (int slot : FIELD_ORDER)
       slot(selected, slot);
-    attribute(selected, "anticircle", R.string.layout_editor_anticircle);
+    keyAttribute(selected, "anticircle", R.string.layout_editor_anticircle);
     attribute(selected, "width", R.string.layout_editor_width);
     attribute(selected, "shift", R.string.layout_editor_left_gap);
     attribute(selected, "indication", R.string.layout_editor_indication);
@@ -209,7 +214,26 @@ final class LayoutEditorForms
       if (!s.isEmpty())
         setAttribute(selected, attr, on ? "loc " + s : s);
     });
+    picker(line, input, DIRECTIONS[slot]);
     line.addView(localized);
+  }
+
+  private void keyAttribute(Element e, String attr, int label)
+  {
+    LinearLayout line = actions();
+    LinearLayout entry = activity.column();
+    line.addView(entry, new LinearLayout.LayoutParams(0, -2, 1));
+    picker(line, field(entry, label, e.getAttribute(attr), s -> setAttribute(e, attr, s)), label);
+  }
+
+  private void picker(LinearLayout line, EditText input, int label)
+  {
+    Button button = new Button(activity);
+    button.setText("…");
+    button.setContentDescription(activity.getString(R.string.layout_editor_special_for, text(label)));
+    button.setOnClickListener(v -> LayoutEditorKeys.show(activity, input));
+    line.setGravity(android.view.Gravity.CENTER_VERTICAL);
+    line.addView(button, new LinearLayout.LayoutParams(activity.dp(48), activity.dp(48)));
   }
 
   private void holds(Element selected)
@@ -229,7 +253,7 @@ final class LayoutEditorForms
     {
       Element entry = entries.get(hold);
       movement(entry, entries, hold, i -> hold = i);
-      attribute(entry, "value", R.string.layout_editor_value);
+      keyAttribute(entry, "value", R.string.layout_editor_value);
     }
   }
 
@@ -270,8 +294,8 @@ final class LayoutEditorForms
       map.replaceChild(renamed, entry);
       restructure();
     });
-    attribute(entry, "a", R.string.layout_editor_from);
-    attribute(entry, "b", R.string.layout_editor_to);
+    keyAttribute(entry, "a", R.string.layout_editor_from);
+    keyAttribute(entry, "b", R.string.layout_editor_to);
   }
 
   private void movement(Element item, List<Element> entries, int index, Pick selection)
@@ -345,6 +369,7 @@ final class LayoutEditorForms
   {
     TextView description = label(parent, label);
     EditText input = new EditText(activity);
+    input.setTag(label);
     input.setId(View.generateViewId());
     input.setSaveEnabled(false);
     description.setLabelFor(input.getId());

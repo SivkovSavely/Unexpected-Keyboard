@@ -203,6 +203,22 @@ public final class KeyValue implements Comparable<KeyValue>
     return _payload.toString();
   }
 
+  /** Supply a base for isolated marks only when drawing, never when typing. */
+  String displayLabel()
+  {
+    String label = getString();
+    if (label.isEmpty()) return label;
+    for (int i = 0; i < label.length(); )
+    {
+      int cp = label.codePointAt(i);
+      int type = Character.getType(cp);
+      if (type != Character.NON_SPACING_MARK && type != Character.COMBINING_SPACING_MARK
+          && type != Character.ENCLOSING_MARK) return label;
+      i += Character.charCount(cp);
+    }
+    return "◌" + label;
+  }
+
   /** Defined only when [getKind() == Kind.Char]. */
   public char getChar()
   {

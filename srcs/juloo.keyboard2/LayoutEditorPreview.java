@@ -112,7 +112,7 @@ final class LayoutEditorPreview extends View implements Pointers.IPointerEventHa
     Pointers.Modifiers mods = pointers.getModifiers();
     List<KeyValue> values = new ArrayList<>();
     List<String> labels = new ArrayList<>();
-    for (int i = 0; i < key.keys.length; i++)
+    for (int i : LayoutEditorForms.FIELD_ORDER)
       addChoice(labels, values, getContext().getString(LayoutEditorForms.DIRECTIONS[i]), modifyKey(key.keys[i], mods));
     addChoice(labels, values, getContext().getString(R.string.layout_editor_anticircle), modifyKey(key.anticircle, mods));
     int holdStart = values.size(), n = 0;
@@ -146,7 +146,7 @@ final class LayoutEditorPreview extends View implements Pointers.IPointerEventHa
     switch (value.getKind())
     {
       case Char:
-        return value.getChar() == ' ' ? getContext().getString(R.string.layout_editor_try_space) : value.getString();
+        return value.getChar() == ' ' ? getContext().getString(R.string.layout_editor_try_space) : value.displayLabel();
       case Keyevent:
         String name = KeyEvent.keyCodeToString(value.getKeyevent());
         return name.startsWith("KEYCODE_") ? name.substring("KEYCODE_".length()) : name;
@@ -155,7 +155,7 @@ final class LayoutEditorPreview extends View implements Pointers.IPointerEventHa
       case Modifier: return value.getModifier().name();
       case Placeholder: return value.getPlaceholder().name();
       case Slider: return value.getSlider().name();
-      default: return value.getString();
+      default: return value.displayLabel();
     }
   }
 
@@ -199,7 +199,7 @@ final class LayoutEditorPreview extends View implements Pointers.IPointerEventHa
         paint.setColor(popup.isHighlighted(i) ? 0xff276eb2 : 0xff10151b);
         canvas.drawRect(x, popup.top, x + popup.cellWidth - 1, popup.top + popup.height, paint);
         KeyValue value = popup.value(i);
-        String label = popup.isPageControl(i) ? popup.pageLabel() : value == null ? "" : value.getString();
+        String label = popup.isPageControl(i) ? popup.pageLabel() : value == null ? "" : value.displayLabel();
         text(canvas, label, value, x + popup.cellWidth / 2, popup.top + popup.height / 2,
             Math.min(popup.height * .5f, 22 * density), popup.cellWidth - 4, 0xffffffff);
       }
@@ -217,7 +217,7 @@ final class LayoutEditorPreview extends View implements Pointers.IPointerEventHa
       KeyValue value = trying ? modifyKey(key.keys[i], mods) : key.keys[i];
       if (value == null)
         continue;
-      String label = value.getString();
+      String label = value.displayLabel();
       if (i == 0)
       {
         String name = keyboard.spacebar_label(value, true);
