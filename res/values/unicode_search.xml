@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <item name="unicode_search_query" type="id" />
+  <string name="unicode_search_hint">Search Unicode names or U+ code points</string>
+  <string name="unicode_search">Search Unicode</string>
+  <string name="unicode_search_close">Close Unicode search</string>
+  <string name="unicode_search_backspace">Delete last character</string>
+  <string name="unicode_search_space">Space</string>
+  <string name="unicode_search_previous">Previous results</string>
+  <string name="unicode_search_next">Next results</string>
+  <string name="unicode_search_page">%1$d-%2$d of %3$d</string>
+  <string name="unicode_search_initial">Enter a character name or code point</string>
+  <string name="unicode_search_loading">Searching</string>
+  <string name="unicode_search_empty">No matching characters</string>
+  <string name="unicode_search_result">%1$s, %2$s, %3$s</string>
+</resources>

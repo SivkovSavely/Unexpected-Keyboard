@@ -314,6 +314,10 @@ public final class KeyboardData
     built_in = built_in_;
   }
 
+  /** Slot marker for the native Unicode keyboard, which has no XML rows. */
+  public static final KeyboardData UNICODE_LAYOUT = new KeyboardData(
+      Collections.emptyList(), 1f, null, null, null, null, false, false, false);
+
   /** Copies the fields of a keyboard, with rows changed. */
   public KeyboardData with_rows(List<Row> rows_)
   {

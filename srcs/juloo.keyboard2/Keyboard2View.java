@@ -9,6 +9,7 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.inputmethodservice.InputMethodService;
 import android.os.Build.VERSION;
+import android.os.SystemClock;
 import android.util.AttributeSet;
 import android.util.DisplayMetrics;
 import android.view.MotionEvent;
@@ -24,6 +25,7 @@ public class Keyboard2View extends View
   implements View.OnTouchListener, Pointers.IPointerEventHandler
 {
   private KeyboardData _keyboard;
+  private final boolean _embedded_row;
   private boolean _text_layout;
 
   /** The key holding the shift key is used to set shift state from
@@ -66,7 +68,13 @@ public class Keyboard2View extends View
 
   public Keyboard2View(Context context, AttributeSet attrs)
   {
+    this(context, attrs, false);
+  }
+
+  Keyboard2View(Context context, AttributeSet attrs, boolean embeddedRow)
+  {
     super(context, attrs);
+    _embedded_row = embeddedRow;
     _theme = new Theme(getContext(), attrs);
     _config = Config.globalConfig();
     _pointers = new Pointers(this, _config);
@@ -157,11 +165,19 @@ public class Keyboard2View extends View
     return KeyModifier.modify(k, mods);
   }
 
+  void tapKey(KeyValue value)
+  {
+    final int virtualPointer = Integer.MIN_VALUE;
+    long time = SystemClock.uptimeMillis();
+    _pointers.onTouchDown(0, 0, virtualPointer, KeyboardData.Key.EMPTY.withKeyValue(0, value), time);
+    _pointers.onTouchUp(virtualPointer, 0, 0, false, time);
+  }
+
   @Override
   public HoldPopup openHoldPopup(KeyboardData.Key key, KeyValue center,
       Pointers.Modifiers mods, float x, float y)
   {
-    float top = _config.marginTop;
+    float top = key_area_top();
     for (KeyboardData.Row row : _keyboard.rows)
     {
       top += row.shift * _tc.row_height;
@@ -249,7 +265,7 @@ public class Keyboard2View extends View
 
   private KeyboardData.Row getRowAtPosition(float ty)
   {
-    float y = _config.marginTop;
+    float y = key_area_top();
     if (ty < y)
       return null;
     for (KeyboardData.Row row : _keyboard.rows)
@@ -260,6 +276,8 @@ public class Keyboard2View extends View
     }
     return null;
   }
+
+  private float key_area_top() { return _embedded_row ? 0f : _config.marginTop; }
 
   private KeyboardData.Key getKeyAtPosition(float tx, float ty)
   {
@@ -289,12 +307,15 @@ public class Keyboard2View extends View
   public void onMeasure(int wSpec, int hSpec)
   {
     DisplayMetrics dm = getContext().getResources().getDisplayMetrics();
-    int width = dm.widthPixels;
+    int width = _embedded_row ? MeasureSpec.getSize(wSpec) : dm.widthPixels;
     _marginLeft = Math.max(_config.horizontal_margin, _insets_left);
     _marginRight = Math.max(_config.horizontal_margin, _insets_right);
     _marginBottom = _config.margin_bottom + _insets_bottom;
     _keyWidth = (width - _marginLeft - _marginRight) / _keyboard.keysWidth;
-    _tc = new Theme.Computed(_theme, _config, _keyWidth, _keyboard);
+    int embeddedHeight = _embedded_row ? MeasureSpec.getSize(hSpec) : 0;
+    _tc = _embedded_row
+        ? new Theme.Computed(_theme, _config, _keyWidth, _keyboard.keysHeight, embeddedHeight / _keyboard.keysHeight, 0)
+        : new Theme.Computed(_theme, _config, _keyWidth, _keyboard);
     // Compute the size of labels based on the width or the height of keys. The
     // margin around keys is taken into account. Keys normal aspect ratio is
     // assumed to be 3/2 for a 10 columns layout. It's generally more, the
@@ -305,7 +326,7 @@ public class Keyboard2View extends View
         ) * _config.characterSize;
     _mainLabelSize = labelBaseSize * _config.labelTextSize;
     _subLabelSize = labelBaseSize * _config.sublabelTextSize;
-    int height =
+    int height = _embedded_row ? embeddedHeight :
       (int)(_tc.row_height * _keyboard.keysHeight
           + _config.marginTop + _marginBottom);
     setMeasuredDimension(width, height);

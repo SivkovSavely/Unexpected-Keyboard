@@ -119,7 +119,7 @@ public class CandidatesView extends LinearLayout
   void set_sizes(Config config)
   {
     // Make the candidates view about as high as a keyboard row.
-    float row_height = config.keyboard_rows_height_pixels * (1 - config.key_vertical_margin);
+    float row_height = row_height(config);
     ViewGroup.MarginLayoutParams p =
       (ViewGroup.MarginLayoutParams)getLayoutParams();
     p.height = (int)row_height;
@@ -136,6 +136,11 @@ public class CandidatesView extends LinearLayout
         v.setAutoSizeTextTypeUniformWithConfiguration(
             (int)(text_size / 2.), (int)text_size, 1, TypedValue.COMPLEX_UNIT_PX);
     }
+  }
+
+  public static float row_height(Config config)
+  {
+    return config.keyboard_rows_height_pixels * (1 - config.key_vertical_margin);
   }
 
   void inflate_status_no_dict(Config config)

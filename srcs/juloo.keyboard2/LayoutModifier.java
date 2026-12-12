@@ -27,6 +27,11 @@ public final class LayoutModifier
    */
   public static KeyboardData modify_layout(KeyboardData kw)
   {
+    return modify_layout(kw, globalConfig.split_layout, globalConfig.show_numpad);
+  }
+
+  static KeyboardData modify_layout(KeyboardData kw, boolean split, boolean numpad)
+  {
     // Extra keys are removed from the set as they are encountered during the
     // first iteration then automatically added.
     final TreeMap<KeyValue, KeyboardData.PreferredPos> extra_keys = new TreeMap<KeyValue, KeyboardData.PreferredPos>();
@@ -40,14 +45,14 @@ public final class LayoutModifier
     // removing the number keys from the main layout.
     KeyboardData.Row added_number_row = null;
     KeyboardData added_numpad = null;
-    if (globalConfig.show_numpad)
+    if (numpad)
     {
       added_numpad = modify_numpad(num_pad, kw);
     }
     else if (globalConfig.add_number_row && !kw.embedded_number_row) // The numpad removes the number row
     {
       added_number_row = modify_number_row(globalConfig.number_row_symbols ? number_row_symbols : number_row_no_symbols, kw);
-      if (globalConfig.split_layout)
+      if (split)
         added_number_row = LayoutLandscapeModifier.transform_number_row(added_number_row);
       remove_keys.addAll(added_number_row.getKeys(0).keySet());
     }
@@ -55,7 +60,7 @@ public final class LayoutModifier
     if (kw.bottom_row)
       kw = kw.insert_row(bottom_row, kw.rows.size());
     // Split the layout in landscape orientation
-    if (globalConfig.split_layout)
+    if (split)
       kw = LayoutLandscapeModifier.transform_to_landscape(kw);
     // Compose keys to add to the layout
     // 'extra_keys_keyset' reflects changes made to 'extra_keys'

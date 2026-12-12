@@ -24,6 +24,7 @@ import androidx.core.content.ContextCompat;
 import java.util.AbstractMap.SimpleEntry;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -40,7 +41,10 @@ public class Keyboard2 extends InputMethodService
 {
   /** The view containing the keyboard and candidates view. */
   private ViewGroup _keyboard_container_view;
+  private View _input_view;
   private Keyboard2View _keyboard_layout_view;
+  private UnicodeKeyboardView _unicode_keyboard_view;
+  private Keyboard2View _unicode_bottom_row;
   private CandidatesView _candidates_view;
   private Suggestions _suggestions;
   private KeyEventHandler _keyeventhandler;
@@ -83,7 +87,7 @@ public class Keyboard2 extends InputMethodService
       layout_i = 0;
     if (layout_i < _config.layouts.size())
       layout = _config.layouts.get(layout_i);
-    if (layout == null)
+    if (layout == null || (layout == KeyboardData.UNICODE_LAYOUT && _config.editor_config.numeric_layout))
       layout = _localeTextLayout;
     return layout;
   }
@@ -98,7 +102,65 @@ public class Keyboard2 extends InputMethodService
 
   private void refresh_keyboard_layout()
   {
-    _keyboard_layout_view.setKeyboard(current_layout(), _currentSpecialLayout == null);
+    if (!uses_unicode_layout())
+      _keyboard_layout_view.setKeyboard(current_layout(), _currentSpecialLayout == null);
+    if (_input_view == _keyboard_container_view ||
+        (_unicode_keyboard_view != null && _input_view == _unicode_keyboard_view))
+    {
+      View view = main_keyboard_view();
+      if (view != _input_view)
+        setInputView(view);
+    }
+  }
+
+  private boolean uses_unicode_layout()
+  {
+    return current_layout_unmodified() == KeyboardData.UNICODE_LAYOUT;
+  }
+
+  private View main_keyboard_view()
+  {
+    if (!uses_unicode_layout())
+      return _keyboard_container_view;
+    if (_unicode_keyboard_view == null)
+    {
+      Context context = _keyboard_container_view.getContext();
+      _unicode_bottom_row = new Keyboard2View(context, null, true);
+      _unicode_keyboard_view = new UnicodeKeyboardView(context, _unicode_bottom_row,
+          new UnicodeKeyboardView.Listener()
+          {
+            public void insert(String text)
+            {
+              _unicode_bottom_row.tapKey(KeyValue.makeStringKey(text));
+            }
+
+            public void backspace()
+            {
+              _unicode_bottom_row.tapKey(KeyValue.getKeyByName("backspace"));
+            }
+          });
+    }
+    // Text layouts can have different heights. Use the first configured text
+    // layout as a stable reference, even if Unicode itself is the first slot.
+    KeyboardData reference = _localeTextLayout;
+    for (KeyboardData layout : _config.layouts)
+      if (layout != KeyboardData.UNICODE_LAYOUT)
+      {
+        if (layout != null)
+          reference = layout;
+        break;
+      }
+    KeyboardData modified = LayoutModifier.modify_layout(reference);
+    KeyboardData standard = modified;
+    if (!reference.bottom_row || _config.split_layout || _config.show_numpad)
+      standard = LayoutModifier.modify_layout(reference.bottom_row ? reference
+          : loadLayout(R.xml.latn_qwerty_us), false, false);
+    KeyboardData.Row bottom = standard.rows.get(standard.rows.size() - 1);
+    _unicode_bottom_row.setKeyboard(KeyboardData.UNICODE_LAYOUT.with_rows(
+        Collections.singletonList(bottom)), false);
+    int candidatesHeight = should_show_candidates() ? (int)CandidatesView.row_height(_config) : 0;
+    _unicode_keyboard_view.refreshAppearance(_config, modified.keysHeight, candidatesHeight);
+    return _unicode_keyboard_view;
   }
 
   void setTextLayout(int l)
@@ -120,7 +182,7 @@ public class Keyboard2 extends InputMethodService
   void setSpecialLayout(KeyboardData l)
   {
     _currentSpecialLayout = l;
-    _keyboard_layout_view.setKeyboard(l, false);
+    refresh_keyboard_layout();
   }
 
   KeyboardData loadLayout(int layout_id)
@@ -243,12 +305,16 @@ public class Keyboard2 extends InputMethodService
     refresh_candidates_view();
   }
 
-  private void refresh_candidates_view()
+  private boolean should_show_candidates()
   {
-    boolean should_show =
-      _config.suggestions_enabled
+    return _config.suggestions_enabled
       && _config.editor_config.should_show_candidates_view
       && !_config.split_layout;
+  }
+
+  private void refresh_candidates_view()
+  {
+    boolean should_show = should_show_candidates() && !uses_unicode_layout();
     if (should_show)
     {
       _candidates_view.refresh_config(_config);
@@ -268,9 +334,11 @@ public class Keyboard2 extends InputMethodService
     if (prev_theme != _config.theme)
     {
       create_keyboard_view();
+      _unicode_keyboard_view = null;
+      _unicode_bottom_row = null;
       _emojiPane = null;
       _clipboard_pane = null;
-      setInputView(_keyboard_container_view);
+      setInputView(main_keyboard_view());
     }
     // Set keyboard background opacity
     Drawable bg = _keyboard_container_view.getBackground().mutate();
@@ -299,6 +367,8 @@ public class Keyboard2 extends InputMethodService
   @Override
   public void onStartInput(EditorInfo info, boolean restarting)
   {
+    if (_unicode_keyboard_view != null)
+      _unicode_keyboard_view.closeOverlays();
     super.onStartInput(info, restarting);
     refresh_device_locales();
   }
@@ -312,9 +382,19 @@ public class Keyboard2 extends InputMethodService
     refresh_config();
     _currentSpecialLayout = refresh_special_layout();
     refresh_keyboard_layout();
+    setInputView(main_keyboard_view());
+    // Reattaching the view clears its key state, including Shift.
     _keyeventhandler.started();
-    setInputView(_keyboard_container_view);
     Logs.debug_startup_input_view(info, _config);
+  }
+
+  @Override public boolean onKeyUp(int keyCode, KeyEvent event)
+  {
+    if (keyCode == KeyEvent.KEYCODE_BACK && !event.isCanceled()
+        && _unicode_keyboard_view != null && _input_view == _unicode_keyboard_view
+        && _unicode_keyboard_view.closeSearch())
+      return true;
+    return super.onKeyUp(keyCode, event);
   }
 
   @Override
@@ -325,6 +405,11 @@ public class Keyboard2 extends InputMethodService
   @Override
   public void setInputView(View v)
   {
+    if (_input_view == _keyboard_container_view && v != _keyboard_container_view)
+      _keyboard_layout_view.reset();
+    if (_unicode_keyboard_view != null && _input_view == _unicode_keyboard_view && v != _input_view)
+      _unicode_bottom_row.reset();
+    _input_view = v;
     ViewParent parent = v.getParent();
     if (parent != null && parent instanceof ViewGroup)
       ((ViewGroup)parent).removeView(v);
@@ -403,7 +488,7 @@ public class Keyboard2 extends InputMethodService
     super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd);
     _keyeventhandler.selection_updated(oldSelStart, newSelStart, newSelEnd);
     if ((oldSelStart == oldSelEnd) != (newSelStart == newSelEnd))
-      _keyboard_layout_view.set_selection_state(newSelStart != newSelEnd);
+      active_key_view().set_selection_state(newSelStart != newSelEnd);
   }
 
   @Override
@@ -411,6 +496,17 @@ public class Keyboard2 extends InputMethodService
   {
     super.onFinishInputView(finishingInput);
     _keyboard_layout_view.reset();
+    if (_unicode_keyboard_view != null)
+    {
+      _unicode_bottom_row.reset();
+      _unicode_keyboard_view.closeOverlays();
+    }
+  }
+
+  private Keyboard2View active_key_view()
+  {
+    return _unicode_keyboard_view != null && _input_view == _unicode_keyboard_view
+        ? _unicode_bottom_row : _keyboard_layout_view;
   }
 
   @Override
@@ -500,7 +596,7 @@ public class Keyboard2 extends InputMethodService
 
         case SWITCH_BACK_EMOJI:
         case SWITCH_BACK_CLIPBOARD:
-          setInputView(_keyboard_container_view);
+          setInputView(main_keyboard_view());
           break;
 
         case CHANGE_METHOD_PICKER:
@@ -571,12 +667,12 @@ public class Keyboard2 extends InputMethodService
 
     public void set_compose_pending(boolean pending)
     {
-      _keyboard_layout_view.set_compose_pending(pending);
+      active_key_view().set_compose_pending(pending);
     }
 
     public void selection_state_changed(boolean selection_is_ongoing)
     {
-      _keyboard_layout_view.set_selection_state(selection_is_ongoing);
+      active_key_view().set_selection_state(selection_is_ongoing);
     }
 
     public InputConnection getCurrentInputConnection()

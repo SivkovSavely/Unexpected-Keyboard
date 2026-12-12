@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="pref_layout_e_unicode">Unicode</string>
+  <string name="unicode_previous_block">Previous block</string>
+  <string name="unicode_next_block">Next block</string>
+  <string name="unicode_open_blocks">%1$s. Show Unicode blocks</string>
+  <string name="unicode_close_blocks">%1$s. Hide Unicode blocks</string>
+  <string name="unicode_blocks">Unicode blocks</string>
+  <string name="unicode_unavailable">Unicode blocks unavailable</string>
+  <string name="unicode_previous_page">Previous page</string>
+  <string name="unicode_next_page">Next page</string>
+  <string name="unicode_shift">Shift</string>
+  <string name="unicode_shift_once">Shift on</string>
+  <string name="unicode_shift_lock">Shift locked</string>
+  <string name="unicode_backspace">Backspace</string>
+  <string name="unicode_key_description">%1$s, %2$s</string>
+  <string name="unicode_character_details">%1$s\n%2$s\nCategory: %3$s</string>
+</resources>

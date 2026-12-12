@@ -24,6 +24,7 @@ import org.json.JSONObject;
 public class LayoutsPreference extends ListGroupPreference<LayoutsPreference.Layout>
 {
   static final String KEY = "layouts";
+  private static final String UNICODE = "unicode";
   static final List<Layout> DEFAULT =
     Collections.singletonList((Layout)new SystemLayout());
   static final ListGroupPreference.Serializer<Layout> SERIALIZER =
@@ -88,6 +89,8 @@ public class LayoutsPreference extends ListGroupPreference<LayoutsPreference.Lay
 
   public static KeyboardData layout_of_string(Resources res, String name)
   {
+    if (UNICODE.equals(name))
+      return KeyboardData.UNICODE_LAYOUT;
     int id = layout_id_of_name(res, name);
     if (id > 0)
       return KeyboardData.load(res, id);
@@ -108,6 +111,8 @@ public class LayoutsPreference extends ListGroupPreference<LayoutsPreference.Lay
     if (l instanceof NamedLayout)
     {
       String lname = ((NamedLayout)l).name;
+      if (UNICODE.equals(lname))
+        return getContext().getString(R.string.pref_layout_e_unicode);
       int value_i = get_layout_names(getContext().getResources()).indexOf(lname);
       return value_i < 0 ? lname : _layout_display_names[value_i];
     }
@@ -248,8 +253,11 @@ public class LayoutsPreference extends ListGroupPreference<LayoutsPreference.Lay
 
   void select_dialog(final SelectionCallback callback, int slot)
   {
-    LayoutPicker.show(getContext(), _layout_display_names,
-        get_layout_names(getContext().getResources()), name -> {
+    String[] labels = Arrays.copyOf(_layout_display_names, _layout_display_names.length + 1);
+    labels[labels.length - 1] = getContext().getString(R.string.pref_layout_e_unicode);
+    List<String> names = new ArrayList<>(get_layout_names(getContext().getResources()));
+    names.add(UNICODE);
+    LayoutPicker.show(getContext(), labels, names, name -> {
           switch (name)
           {
             case "system": callback.select(new SystemLayout()); break;
@@ -353,7 +361,7 @@ public class LayoutsPreference extends ListGroupPreference<LayoutsPreference.Lay
     public SystemLayout() {}
   }
 
-  /** The name of a layout defined in [srcs/layouts]. */
+  /** A built-in layout, including the native Unicode layout. */
   public static final class NamedLayout implements Layout
   {
     public final String name;
