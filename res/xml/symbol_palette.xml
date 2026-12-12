@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<keyboard bottom_row="false">
+  <row>
+    <key key0="1"/>
+    <key key0="2"/>
+    <key key0="3"/>
+    <key key0="4"/>
+    <key key0="5"/>
+    <key key0="6"/>
+    <key key0="7"/>
+    <key key0="8"/>
+    <key key0="9"/>
+    <key key0="0"/>
+  </row>
+  <row>
+    <key key0="\@"/>
+    <key key0="\#"/>
+    <key key0="$"/>
+    <key key0="_"/>
+    <key key0="&amp;"/>
+    <key key0="-" key2="&#x00B1;"/>
+    <key key0="+" key1="&#x2248;" key2="=" key4="&#x2260;"/>
+    <key key0="(" key1="&lt;" key3="&#x2264;"/>
+    <key key0=")" key2="&gt;" key4="&#x2265;"/>
+    <key key0="/"/>
+  </row>
+  <row>
+    <key width="1.5" role="action" key0="switch_symbol_palette_secondary"/>
+    <key key0="*"/>
+    <key key0="&quot;"/>
+    <key key0="&apos;"/>
+    <key key0=":str:':'"/>
+    <key key0=";"/>
+    <key key0="!"/>
+    <key key0="\?"/>
+    <key width="1.5" role="action" key0="backspace" key2="delete"/>
+  </row>
+  <row height="0.95">
+    <key width="1.25" role="action" key0="switch_text"/>
+    <key width="1.25" role="action" key0="switch_greekmath"/>
+    <key width="0.9" role="action" key0="superscript"/>
+    <key width="0.9" role="action" key0="subscript"/>
+    <key width="2.5" role="space_bar" key0="space"/>
+    <key width="0.9" key0=","/>
+    <key width="0.9" key0="."/>
+    <key width="1.4" role="action" key0="enter" key2="action"/>
+  </row>
+</keyboard>

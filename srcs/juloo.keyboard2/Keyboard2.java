@@ -141,6 +141,19 @@ public class Keyboard2 extends InputMethodService
         R.xml.numeric_landscape : R.xml.numeric);
   }
 
+  private KeyboardData loadSymbolPalette(int layout_id)
+  {
+    if (!_config.gboard_symbol_palette || _config.editor_config.numeric_layout)
+      return loadNumericLayout();
+    // Keep the palette's authored digits and symbols, but honor the editor action.
+    return loadLayout(layout_id).mapKeys(new KeyboardData.MapKeyValues() {
+      public KeyValue apply(KeyValue key, boolean localized)
+      {
+        return LayoutModifier.modify_key(key);
+      }
+    });
+  }
+
   KeyboardData loadPinentry(int layout_id)
   {
     return LayoutModifier.modify_pinentry(KeyboardData.load(getResources(), layout_id),
@@ -466,7 +479,11 @@ public class Keyboard2 extends InputMethodService
           break;
 
         case SWITCH_NUMERIC:
-          setSpecialLayout(loadNumericLayout());
+          setSpecialLayout(loadSymbolPalette(R.xml.symbol_palette));
+          break;
+
+        case SWITCH_SYMBOL_PALETTE_SECONDARY:
+          setSpecialLayout(loadSymbolPalette(R.xml.symbol_palette_secondary));
           break;
 
         case SWITCH_EMOJI:

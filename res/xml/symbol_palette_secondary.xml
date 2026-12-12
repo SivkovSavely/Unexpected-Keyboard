@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<keyboard bottom_row="false">
+  <row>
+    <key key0="~"/>
+    <key key0="`"/>
+    <key key0="|"/>
+    <key key0="&#x2022;"/>
+    <key key0="&#x221A;"/>
+    <key key0="&#x03C0;"/>
+    <key key0="&#x00F7;"/>
+    <key key0="&#x00D7;"/>
+    <key key0="&#x00A7;"/>
+    <key key0="&#x2206;"/>
+  </row>
+  <row>
+    <key key0="&#x00A3;"/>
+    <key key0="&#x00A2;"/>
+    <key key0="&#x20AC;"/>
+    <key key0="&#x00A5;"/>
+    <key key0="^"/>
+    <key key0="&#x00B0;"/>
+    <key key0="=" key1="&#x2248;" key2="&#x2260;" key4="&#x2261;"/>
+    <key key0="{"/>
+    <key key0="}"/>
+    <key key0="\\"/>
+  </row>
+  <row>
+    <key width="1.5" role="action" key0="switch_numeric"/>
+    <key key0="%"/>
+    <key key0="&#x00A9;"/>
+    <key key0="&#x00AE;"/>
+    <key key0="&#x2122;"/>
+    <key key0="&#x2713;"/>
+    <key key0="["/>
+    <key key0="]"/>
+    <key width="1.5" role="action" key0="backspace" key2="delete"/>
+  </row>
+  <row height="0.95">
+    <key width="1.25" role="action" key0="switch_text"/>
+    <key width="1.25" role="action" key0="switch_greekmath"/>
+    <key width="0.9" key0="&lt;" key1="&#x2264;"/>
+    <key width="0.9" key0="&gt;" key2="&#x2265;"/>
+    <key width="2.5" role="space_bar" key0="space"/>
+    <key width="0.9" key0=","/>
+    <key width="0.9" key0="."/>
+    <key width="1.4" role="action" key0="enter" key2="action"/>
+  </row>
+</keyboard>

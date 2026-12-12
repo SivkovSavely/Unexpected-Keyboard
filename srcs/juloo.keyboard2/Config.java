@@ -40,6 +40,7 @@ public final class Config
   public boolean show_numpad = false;
   // From the 'numpad_layout' option, also apply to the numeric pane.
   public boolean inverse_numpad = false;
+  public boolean gboard_symbol_palette;
   public boolean add_number_row;
   public boolean number_row_symbols;
   public float swipe_dist_px;
@@ -146,6 +147,7 @@ public final class Config
     }
     layouts = LayoutsPreference.load_from_preferences(res, _prefs);
     inverse_numpad = _prefs.getString("numpad_layout", "default").equals("low_first");
+    gboard_symbol_palette = "gboard".equals(_prefs.getString("symbol_palette", "classic"));
     String number_row = _prefs.getString("number_row", "no_number_row");
     add_number_row = !number_row.equals("no_number_row");
     number_row_symbols = number_row.equals("symbols");
