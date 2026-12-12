@@ -161,8 +161,18 @@ public class Keyboard2View extends View
   public HoldPopup openHoldPopup(KeyboardData.Key key, KeyValue center,
       Pointers.Modifiers mods, float x, float y)
   {
-    return HoldPopup.open(key.holdOptions(_keyboard.built_in, _config.hold_popup_enabled,
-          center, value -> modifyKey(value, mods)), x, y, getWidth(), getHeight(), _tc.row_height);
+    float top = _config.marginTop;
+    for (KeyboardData.Row row : _keyboard.rows)
+    {
+      top += row.shift * _tc.row_height;
+      float bottom = top + row.height * _tc.row_height;
+      if (row.keys.contains(key))
+        return HoldPopup.open(key.holdOptions(_keyboard.built_in, _config.hold_popup_enabled,
+              _config.hold_popup_include_swipes, center, value -> modifyKey(value, mods)),
+            x, y, getWidth(), getHeight(), _tc.row_height, top, bottom);
+      top = bottom;
+    }
+    return null;
   }
 
   public void onPointerDown(KeyValue k, boolean isSwipe)

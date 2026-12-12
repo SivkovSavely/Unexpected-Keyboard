@@ -24,6 +24,7 @@ public final class Config
    * (landsacpe, tablet, unfolded foldable etc.) or not, to switch to a different layout.
    */
   public static final int WIDE_DEVICE_THRESHOLD = 600;
+  static final String HOLD_POPUP_INCLUDE_SWIPES = "hold_popup_include_swipes";
 
   private final SharedPreferences _prefs;
 
@@ -55,6 +56,7 @@ public final class Config
   public long longPressInterval;
   public boolean keyrepeat_enabled;
   public boolean hold_popup_enabled;
+  public boolean hold_popup_include_swipes;
   public float margin_bottom;
   public int keyboard_rows_height_pixels;
   public int screenHeightPixels;
@@ -169,6 +171,7 @@ public final class Config
     longPressInterval = _prefs.getInt("longpress_interval", 65);
     keyrepeat_enabled = _prefs.getBoolean("keyrepeat_enabled", true);
     hold_popup_enabled = _prefs.getBoolean("hold_popup_enabled", false);
+    hold_popup_include_swipes = _prefs.getBoolean(HOLD_POPUP_INCLUDE_SWIPES, false);
     margin_bottom = get_dip_pref_oriented(dm, "margin_bottom", 7, 3);
     key_vertical_margin = get_dip_pref(dm, "key_vertical_margin", 1.5f) / 100;
     key_horizontal_margin = get_dip_pref(dm, "key_horizontal_margin", 2) / 100;

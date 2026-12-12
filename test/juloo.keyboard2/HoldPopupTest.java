@@ -13,7 +13,8 @@ public class HoldPopupTest
     List<KeyValue> options = new ArrayList<KeyValue>();
     for (int i = 0; i < count; i++)
       options.add(key(String.valueOf((char)('a' + i))));
-    return HoldPopup.open(options, anchorX, anchorY, 360, 160, 40);
+    float rowTop = (float)Math.floor(anchorY / 40) * 40;
+    return HoldPopup.open(options, anchorX, anchorY, 360, 160, 40, rowTop, rowTop + 40);
   }
 
   @Test public void releasesOnTheActualCellOrCancelOutside()
@@ -47,12 +48,12 @@ public class HoldPopupTest
   @Test public void topAndSideEdgesStayInsideTheKeyboard()
   {
     HoldPopup p = popup(3, 359, 5);
-    assertEquals(key("c"), p.valueAt(359, 30));
-    assertNull(p.valueAt(360, 30));
+    assertEquals(key("c"), p.valueAt(359, 60));
+    assertNull(p.valueAt(360, 60));
     assertNull(p.valueAt(359, 5));
     p = popup(3, 1, 155);
-    assertEquals(key("a"), p.valueAt(1, 120));
-    assertNull(p.valueAt(-1, 120));
+    assertEquals(key("a"), p.valueAt(1, 100));
+    assertNull(p.valueAt(-1, 100));
     assertNull(p.valueAt(1, 155));
   }
 }

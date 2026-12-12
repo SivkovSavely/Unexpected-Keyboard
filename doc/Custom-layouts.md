@@ -122,7 +122,9 @@ Keep your finger on the key until the popup opens, slide to an option, then rele
 
 Each `value` uses the same [key value syntax](Possible-key-values.md) as taps and swipes, including text, named editing actions, and macros. Use a key with a center value that does not latch. Popup choices are discrete actions, not modifiers or continuous sliders. The modifiers active when the key was pressed apply to its options. If there are no usable options, the key keeps its normal long-press behavior.
 
-**Settings → Typing → Hold for alternatives** (`hold_popup_enabled`, off by default) enables popups on built-in layouts. QWERTY (US) includes curated accent choices; otherwise ordinary text keys can offer their visible text swipes, excluding `loc` entries. Custom `<hold>` entries work regardless of this setting; custom keys do not automatically turn their swipes into hold options.
+**Settings → Typing → Hold for alternatives** (`hold_popup_enabled`, off by default) enables configured choices on built-in layouts, such as the curated QWERTY (US) accents. With automatic swipe characters off, built-in text keys without configured choices can offer ordinary text swipes, excluding `loc` entries. Custom `<hold>` entries work regardless of either setting.
+
+**Settings → Typing → Include swipe characters in hold menus** (`hold_popup_include_swipes`, off by default) adds printable outputs from all eight directions after any configured choices, without repeating a choice or the tap value. It works on built-in and custom layouts, including swipe-only keys. On the live keyboard, `loc` swipes are included only when enabled and visible. The layout editor's **Try** mode uses the setting too, but previews `loc` swipes as authored, without device locale filtering.
 
 Without a popup, holding a letter, digit, or other text key types it once on release. **Key repeat on long press** applies to deletion and navigation keys such as Backspace and the arrow keys.
 

@@ -555,23 +555,84 @@ public final class KeyboardData
 
     interface HoldModifier { KeyValue apply(KeyValue value); }
 
-    List<KeyValue> holdOptions(boolean built_in, boolean enabled, KeyValue center, HoldModifier modify)
+    List<KeyValue> holdOptions(boolean built_in, boolean built_in_enabled, boolean include_swipes,
+        KeyValue center, HoldModifier modify)
     {
-      if ((built_in && !enabled) || center == null)
+      if (!include_swipes && ((built_in && !built_in_enabled) || center == null))
         return Collections.emptyList();
       List<KeyValue> options = new ArrayList<KeyValue>();
-      if (!hold.isEmpty())
+      if (center != null && (!built_in || built_in_enabled) && !hold.isEmpty())
       {
         for (KeyValue value : hold)
           addHoldOption(options, value, center, modify);
       }
-      else if (built_in && isOrdinary(keys[0]))
+      else if (!include_swipes && built_in && isOrdinary(keys[0]))
       {
         for (int i = 1; i < keys.length; i++)
           if (isOrdinary(keys[i]) && !keyHasFlag(i, F_LOC))
             addHoldOption(options, keys[i], center, modify);
       }
+      if (include_swipes && (center == null || (!center.hasFlagsAny(KeyValue.FLAG_LATCH)
+          && center.getKind() != KeyValue.Kind.Slider)))
+      {
+        // The live layout has already removed disabled locale slots.
+        String center_text = holdText(center);
+        swipes:
+        for (int i = 1; i < keys.length; i++)
+        {
+          if (keys[i] == null)
+            continue;
+          KeyValue value = modify.apply(keys[i]);
+          if (value == null || value.hasFlagsAny(KeyValue.FLAG_LATCH | KeyValue.FLAG_GREYED))
+            continue;
+          String output = holdText(value);
+          if (output == null || output.equals(center_text) || !isPrintableSwipe(output))
+            continue;
+          for (KeyValue option : options)
+            if (output.equals(holdText(option)))
+              continue swipes;
+          options.add(value);
+        }
+      }
       return options;
+    }
+
+    private static String holdText(KeyValue value)
+    {
+      if (value == null)
+        return null;
+      // Char labels can be icons for nonprinting output (or for a combining mark).
+      switch (value.getKind())
+      {
+        case Char: return String.valueOf(value.getChar());
+        case String: return value.getString();
+        default: return null;
+      }
+    }
+
+    private static boolean isPrintableSwipe(String text)
+    {
+      boolean graphic = false;
+      for (int i = 0; i < text.length();)
+      {
+        int c = text.codePointAt(i);
+        i += Character.charCount(c);
+        switch (Character.getType(c))
+        {
+          case Character.CONTROL: case Character.LINE_SEPARATOR: case Character.PARAGRAPH_SEPARATOR:
+          case Character.SURROGATE: case Character.UNASSIGNED:
+            return false;
+          case Character.SPACE_SEPARATOR: case Character.FORMAT:
+            continue; // Allow spaces and joiners within otherwise graphic text.
+          case Character.NON_SPACING_MARK:
+            // These marks affect other glyphs but have no graphic of their own.
+            if (c == 0x034F || (c >= 0x180B && c <= 0x180D) || c == 0x180F
+                || (c >= 0xFE00 && c <= 0xFE0F) || (c >= 0xE0100 && c <= 0xE01EF))
+              continue;
+        }
+        graphic = true;
+      }
+      return graphic;
     }
 
     private static boolean isOrdinary(KeyValue value)
@@ -599,8 +660,14 @@ public final class KeyboardData
       if (!isDiscrete(value))
         return;
       KeyValue modified = modify.apply(value);
-      if (isDiscrete(modified) && !modified.equals(center) && !options.contains(modified))
-        options.add(modified);
+      if (isDiscrete(modified))
+        addUniqueHoldOption(options, modified, center);
+    }
+
+    private static void addUniqueHoldOption(List<KeyValue> options, KeyValue value, KeyValue center)
+    {
+      if (!value.sameKey(center) && !options.contains(value))
+        options.add(value);
     }
 
     /** Whether key at [index] as [flag]. */

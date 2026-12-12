@@ -2,9 +2,11 @@ package juloo.keyboard2;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.preference.PreferenceManager;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -27,6 +29,7 @@ final class LayoutEditorPreview extends View implements Pointers.IPointerEventHa
   private final Typeface keyFont;
   private final Pointers pointers;
   private final Listener listener;
+  private final SharedPreferences prefs;
   private final KeyboardData.Row bottom;
   private KeyboardData keyboard;
   private KeyboardData.Row appended;
@@ -38,6 +41,7 @@ final class LayoutEditorPreview extends View implements Pointers.IPointerEventHa
   {
     super(context);
     this.listener = listener;
+    prefs = PreferenceManager.getDefaultSharedPreferences(context);
     density = getResources().getDisplayMetrics().density;
     keyFont = Typeface.createFromAsset(context.getAssets(), "special_font.ttf");
     pointers = new Pointers(this, 15 * density);
@@ -112,7 +116,7 @@ final class LayoutEditorPreview extends View implements Pointers.IPointerEventHa
       addChoice(labels, values, getContext().getString(LayoutEditorForms.DIRECTIONS[i]), modifyKey(key.keys[i], mods));
     addChoice(labels, values, getContext().getString(R.string.layout_editor_anticircle), modifyKey(key.anticircle, mods));
     int holdStart = values.size(), n = 0;
-    for (KeyValue value : key.holdOptions(false, true, modifyKey(key.keys[0], mods), v -> modifyKey(v, mods)))
+    for (KeyValue value : holdOptions(key, modifyKey(key.keys[0], mods), mods))
       addChoice(labels, values, getContext().getString(R.string.layout_editor_try_hold_number, ++n), value);
     if (values.isEmpty())
     {
@@ -331,8 +335,25 @@ final class LayoutEditorPreview extends View implements Pointers.IPointerEventHa
   @Override public HoldPopup openHoldPopup(KeyboardData.Key key, KeyValue center,
       Pointers.Modifiers mods, float x, float y)
   {
-    return HoldPopup.open(key.holdOptions(false, true, center, v -> modifyKey(v, mods)),
-        x, y, getWidth(), getHeight(), 44 * density);
+    float top = inset(), h = unitHeight();
+    for (int i = 0; i < rowCount(); i++)
+    {
+      KeyboardData.Row row = row(i);
+      top += row.shift * h;
+      float bottom = top + row.height * h;
+      if (row.keys.contains(key))
+        return HoldPopup.open(holdOptions(key, center, mods),
+            x, y, getWidth(), getHeight(), 44 * density, top, bottom);
+      top = bottom;
+    }
+    return null;
+  }
+
+  private List<KeyValue> holdOptions(KeyboardData.Key key, KeyValue center, Pointers.Modifiers mods)
+  {
+    // Try uses the authored layout rather than the IME's locale-filtered copy.
+    return key.holdOptions(false, false, prefs.getBoolean(Config.HOLD_POPUP_INCLUDE_SWIPES, false),
+        center, value -> modifyKey(value, mods));
   }
 
   @Override public void onPointerDown(KeyValue key, boolean swipe) { invalidate(); }

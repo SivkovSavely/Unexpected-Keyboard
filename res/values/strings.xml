@@ -57,6 +57,8 @@
     <string name="pref_keyrepeat_enabled">Key repeat on long press</string>
     <string name="pref_hold_popup_title">Hold for alternatives</string>
     <string name="pref_hold_popup_summary">Show a slide-to-select popup for accents and swipe characters on built-in layouts</string>
+    <string name="pref_hold_popup_include_swipes_title">Include swipe characters in hold menus</string>
+    <string name="pref_hold_popup_include_swipes_summary">Add printable characters from all eight swipe directions on any layout</string>
     <string name="pref_lock_double_tap_title">Double tap on shift for caps lock</string>
     <string name="pref_lock_double_tap_summary">You can lock any modifier by holding it</string>
     <string name="pref_category_behavior">Behavior</string>

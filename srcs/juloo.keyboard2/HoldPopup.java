@@ -14,20 +14,28 @@ final class HoldPopup
   private int page, hovered = -1;
 
   static HoldPopup open(List<KeyValue> options, float x, float y,
-      float width, float height, float preferredSize)
+      float width, float height, float preferredSize, float rowTop, float rowBottom)
   {
     if (options.isEmpty() || width <= 0 || height <= 0 || preferredSize <= 0
         || x < 0 || x >= width || y < 0 || y >= height)
       return null;
     int slots = options.size() > PAGE_SIZE ? PAGE_SIZE + 1 : options.size();
     float cellWidth = Math.min(width / slots, preferredSize);
-    float gap = Math.min(preferredSize / 4, height / 8);
-    float above = y - gap;
-    float below = height - y - gap;
-    boolean placeAbove = above >= preferredSize || above >= below;
+    float gap = Math.min(preferredSize / 8, height / 8);
+    float upperEdge = Math.min(y, rowTop) - gap;
+    float lowerEdge = Math.max(y, rowBottom) + gap;
+    if (Math.max(upperEdge, height - lowerEdge) < preferredSize / 2)
+    {
+      // Single-row or very short views may only have room on the held row.
+      upperEdge = y - gap;
+      lowerEdge = y + gap;
+    }
+    float above = upperEdge;
+    float below = height - lowerEdge;
+    boolean placeAbove = above >= preferredSize / 2 || above >= below;
     float cellHeight = Math.min(preferredSize, placeAbove ? above : below);
     float left = Math.max(0, Math.min(x - slots * cellWidth / 2, width - slots * cellWidth));
-    float top = placeAbove ? above - cellHeight : y + gap;
+    float top = placeAbove ? upperEdge - cellHeight : lowerEdge;
     return new HoldPopup(options, slots, left, top, cellWidth, cellHeight);
   }
 

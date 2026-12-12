@@ -537,8 +537,7 @@ public final class Pointers implements Handler.Callback
         lockPointer(ptr, true);
       return;
     }
-    // Latched key, no key
-    if (ptr.hasFlagsAny(FLAG_P_LATCHED) || ptr.value == null)
+    if (ptr.hasFlagsAny(FLAG_P_LATCHED))
       return;
     if (!ptr.holdChecked)
     {
@@ -554,6 +553,8 @@ public final class Pointers implements Handler.Callback
         }
       }
     }
+    if (ptr.value == null)
+      return; // A swipe-only key has no legacy long-press action.
     // Key is long-pressable
     KeyValue kv = KeyModifier.modify_long_press(ptr.value);
     if (!kv.equals(ptr.value))
