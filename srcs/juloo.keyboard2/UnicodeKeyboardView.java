@@ -32,7 +32,7 @@ public final class UnicodeKeyboardView extends LinearLayout
   public interface Listener
   {
     void insert(String text);
-    void backspace();
+    void clearShift();
   }
 
   private static final int COLUMNS = 10;
@@ -45,8 +45,6 @@ public final class UnicodeKeyboardView extends LinearLayout
     "CAN", "EM", "SUB", "ESC", "FS", "GS", "RS", "US"
   };
 
-  private enum Shift { OFF, ONCE, LOCKED }
-
   private final UnicodeData data;
   private final SharedPreferences favoritePrefs;
   private final List<Integer> favorites = new ArrayList<>();
@@ -55,20 +53,20 @@ public final class UnicodeKeyboardView extends LinearLayout
   private final Listener listener;
   private final int keyColor, actionColor, labelColor;
   private final LinearLayout header;
-  private final View bottomRow;
+  private final FrameLayout footer;
+  private final LinearLayout pageRow;
   private final FrameLayout body;
   private final LinearLayout normal;
   private final GridView blocks;
   private final Drawable searchIcon;
-  private final Button blockTitle, previousBlock, nextBlock, previousPage, nextPage,
-      shiftKey;
+  private final Button blockTitle, previousBlock, nextBlock, previousPage, nextPage;
   private final Button[] keys = new Button[PAGE_SIZE];
   private final List<Button> buttons = new ArrayList<>();
   private int keyOpacity = 255, labelBrightness = 255;
   private int topMargin, bottomMargin, keyboardHeight;
-  private float rowHeight;
+  private float rowHeight, horizontalMargin;
   private int blockIndex, page;
-  private Shift shift = Shift.OFF;
+  private boolean shifted;
   private PopupWindow info;
   private UnicodeSearchView search;
   private Button highlightedKey;
@@ -78,7 +76,6 @@ public final class UnicodeKeyboardView extends LinearLayout
   {
     super(context);
     this.listener = listener;
-    this.bottomRow = bottomRow;
     data = UnicodeData.load(context);
     favoritePrefs = DirectBootAwarePreferences.get_protected_prefs(context, "unicode_favorites");
     for (String value : TextUtils.split(favoritePrefs.getString("codepoints", ""), ","))
@@ -128,47 +125,39 @@ public final class UnicodeKeyboardView extends LinearLayout
     emptyFavorites.setPadding(dp(12), 0, dp(12), 0);
     normal.addView(emptyFavorites, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 2));
 
-    shiftKey = button("", 0, 20, actionColor,
-        () -> setShift(shift == Shift.OFF ? Shift.ONCE : Shift.OFF));
-    shiftKey.setOnLongClickListener(v -> {
-      dismissInfo();
-      setShift(shift == Shift.LOCKED ? Shift.OFF : Shift.LOCKED);
-      return true;
-    });
+    footer = new FrameLayout(context);
+    footer.addView(bottomRow, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+    pageRow = new LinearLayout(context);
+    footer.addView(pageRow, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0));
     previousPage = button("\u00AB", R.string.unicode_previous_page, 20, actionColor,
         () -> movePage(-1));
     nextPage = button("\u00BB", R.string.unicode_next_page, 20, actionColor,
         () -> movePage(1));
     for (int r = 0, slot = 0; r < 3; r++)
     {
-      LinearLayout row = new LinearLayout(context);
-      normal.addView(row, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
       boolean lastRow = r == 2;
+      LinearLayout row = lastRow ? pageRow : new LinearLayout(context);
       if (lastRow)
-      {
-        addCell(row, shiftKey, 0, 1);
         addCell(row, previousPage, 0, 1);
-      }
+      else
+        normal.addView(row, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
       for (int c = 0; c < (lastRow ? COLUMNS - 4 : COLUMNS); c++, slot++)
       {
         final int index = slot;
         Button key = button("", 0, 20, keyColor, () -> insert(index));
         key.setOnLongClickListener(anchor -> {
-          showInfo(anchor, codePoint(index));
+          // In Favorites the popup and its star refer to the saved entry, not its shifted output.
+          showInfo(anchor, blockIndex == FAVORITES ? favorite(index) : codePoint(index));
           return true;
         });
         keys[slot] = key;
         addCell(row, key, 0, 1);
       }
       if (lastRow)
-      {
         addCell(row, nextPage, 0, 1);
-        addCell(row, button("\u232B", R.string.unicode_backspace, 20, actionColor,
-            listener::backspace), 0, 1);
-      }
     }
 
-    normal.addView(bottomRow, new LayoutParams(LayoutParams.MATCH_PARENT, 0));
+    normal.addView(footer, new LayoutParams(LayoutParams.MATCH_PARENT, 0));
 
     picker = new LinearLayout(context);
     picker.setOrientation(VERTICAL);
@@ -201,6 +190,7 @@ public final class UnicodeKeyboardView extends LinearLayout
   void refreshAppearance(Config config, float keysHeight, int candidatesHeight)
   {
     rowHeight = Theme.Computed.row_height(config, keysHeight);
+    horizontalMargin = config.horizontal_margin;
     topMargin = (int)config.marginTop;
     bottomMargin = (int)config.margin_bottom;
     keyboardHeight = (int)(rowHeight * keysHeight + config.marginTop + config.margin_bottom)
@@ -250,8 +240,15 @@ public final class UnicodeKeyboardView extends LinearLayout
     int usable = Math.max(0, height - headerParams.topMargin - bodyParams.bottomMargin);
     headerParams.height = Math.min(Math.round(Math.max(0, rowHeight) * .70f * scale), usable);
     bodyParams.height = usable - headerParams.height;
-    bottomRow.getLayoutParams().height = Math.min(
-        Math.round(Math.max(0, rowHeight) * .95f * scale), bodyParams.height);
+    // US action keys occupy 1.5 units on each side, above the 0.95-unit bottom row.
+    int width = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+    int edge = Math.round(horizontalMargin + (width - 2 * horizontalMargin) * .15f);
+    float unit = Math.min(Math.max(0, rowHeight) * scale, bodyParams.height / 3.95f);
+    int footerHeight = Math.round(unit * 1.95f);
+    footer.getLayoutParams().height = footerHeight;
+    FrameLayout.LayoutParams pageParams = (FrameLayout.LayoutParams)pageRow.getLayoutParams();
+    pageParams.height = Math.round(footerHeight / 1.95f);
+    pageParams.leftMargin = pageParams.rightMargin = edge;
     super.onMeasure(widthSpec, heightSpec);
   }
 
@@ -314,7 +311,7 @@ public final class UnicodeKeyboardView extends LinearLayout
     int offset = cp - data.blocks.get(block).start;
     page = offset / PAGE_SIZE;
     // Reveal the exact code point, even when Shift previously mapped its slot.
-    shift = Shift.OFF;
+    listener.clearShift();
     render();
     highlightedKey = keys[offset % PAGE_SIZE];
     highlightedKey.setActivated(true);
@@ -369,23 +366,32 @@ public final class UnicodeKeyboardView extends LinearLayout
     return (current.end - current.start) / PAGE_SIZE;
   }
 
-  private int codePoint(int slot)
+  private int favorite(int slot)
   {
     int offset = page * PAGE_SIZE + slot;
+    return offset < favorites.size() ? favorites.get(offset) : -1;
+  }
+
+  private int codePoint(int slot)
+  {
     if (blockIndex == FAVORITES)
-      return offset < favorites.size() ? favorites.get(offset) : -1;
+      return displayCodePoint(favorite(slot));
     if (data.blocks.isEmpty())
       return -1;
     UnicodeData.Block current = data.blocks.get(blockIndex);
-    int cp = current.start + offset;
+    int cp = current.start + page * PAGE_SIZE + slot;
     if (cp > current.end)
       return -1;
-    return shift == Shift.OFF ? cp : data.uppercase(cp);
+    return displayCodePoint(cp);
   }
 
-  private void setShift(Shift state)
+  private int displayCodePoint(int cp) { return shifted ? data.uppercase(cp) : cp; }
+
+  void setShift(boolean state)
   {
-    shift = state;
+    if (shifted == state)
+      return;
+    shifted = state;
     render();
   }
 
@@ -394,8 +400,6 @@ public final class UnicodeKeyboardView extends LinearLayout
     String text = UnicodeData.text(codePoint(index));
     if (text == null)
       return;
-    if (shift == Shift.ONCE)
-      setShift(Shift.OFF);
     listener.insert(text);
   }
 
@@ -409,7 +413,6 @@ public final class UnicodeKeyboardView extends LinearLayout
     emptyFavorites.setVisibility(empty ? VISIBLE : GONE);
     for (int row = 0; row < 2; row++)
       ((View)keys[row * COLUMNS].getParent()).setVisibility(empty ? GONE : VISIBLE);
-    setAvailable(shiftKey, !saved);
     blockTitle.setText(saved ? str(R.string.unicode_favorites) :
         available ? data.blocks.get(blockIndex).name : str(R.string.unicode_unavailable));
     setAvailable(blockTitle, available);
@@ -419,21 +422,6 @@ public final class UnicodeKeyboardView extends LinearLayout
     setAvailable(nextPage, page < lastPage());
     updateTitleDescription();
 
-    switch (shift)
-    {
-      case OFF:
-        shiftKey.setText("\u21E7");
-        shiftKey.setContentDescription(str(R.string.unicode_shift));
-        break;
-      case ONCE:
-        shiftKey.setText("\u2B06");
-        shiftKey.setContentDescription(str(R.string.unicode_shift_once));
-        break;
-      case LOCKED:
-        shiftKey.setText("\u21EA");
-        shiftKey.setContentDescription(str(R.string.unicode_shift_lock));
-        break;
-    }
     for (int slot = 0; slot < keys.length; slot++)
     {
       int cp = codePoint(slot);

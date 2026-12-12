@@ -38,6 +38,10 @@ public class Keyboard2View extends View
   private Pointers _pointers;
 
   private Pointers.Modifiers _mods;
+  interface ShiftListener { void setShift(boolean shifted); }
+  private ShiftListener _shiftListener;
+
+  void setShiftListener(ShiftListener listener) { _shiftListener = listener; }
 
   private static int _currentWhat = 0;
 
@@ -143,6 +147,8 @@ public class Keyboard2View extends View
     _pointers.set_fake_pointer_state(key, kv, latched, lock);
   }
 
+  void clearShift() { _pointers.clearShift(); }
+
   /** Called by auto-capitalisation. */
   public void set_shift_state(boolean latched, boolean lock)
   {
@@ -170,7 +176,7 @@ public class Keyboard2View extends View
 
   void tapKey(KeyValue value)
   {
-    final int virtualPointer = Integer.MIN_VALUE;
+    final int virtualPointer = Pointers.UNICODE_POINTER;
     long time = SystemClock.uptimeMillis();
     _pointers.onTouchDown(0, 0, virtualPointer, KeyboardData.Key.EMPTY.withKeyValue(0, value), time);
     _pointers.onTouchUp(virtualPointer, 0, 0, false, time);
@@ -231,6 +237,8 @@ public class Keyboard2View extends View
   {
     _mods = _pointers.getModifiers();
     _config.handler.mods_changed(_mods);
+    if (_shiftListener != null)
+      _shiftListener.setShift(_mods.has(KeyValue.Modifier.SHIFT));
   }
 
   @Override

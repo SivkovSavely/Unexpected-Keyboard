@@ -4,7 +4,9 @@ To enable the layout, choose **Add an alternate layout** in Settings and select
 **Unicode**. Switch layouts with the usual swipe on Space. Tap the block
 name to browse blocks, or use the arrows to step through blocks and pages.
 Hold a character to see its code point, name, and general category without
-typing it.
+typing it. Tap the white outlined star in the popup to save the character,
+or the filled gold star to remove it. **Favorites** spans the top of the block
+picker. The keyboard still starts on **Basic Latin**.
 
 Tap the magnifying glass to search by code point (`U+1F600`, `0x1F600`, or
 `1F600`) or by name (`grinning face`). Name search ignores case and punctuation

@@ -38,7 +38,6 @@ public class UnicodeKeyboardViewTest implements UnicodeKeyboardView.Listener
   private UnicodeKeyboardView keyboard;
   private View footer;
   private final List<String> inserted = new ArrayList<>();
-  private int deletions;
 
   @Before public void attachKeyboard()
   {
@@ -125,6 +124,24 @@ public class UnicodeKeyboardViewTest implements UnicodeKeyboardView.Listener
     assertNotNull(containingText(keyboard, "Long press"));
   }
 
+  @Test public void shiftedFavoritePopupIdentifiesAndRemovesTheSavedLowercaseCharacter()
+  {
+    for (int page = 0; page < 3; page++)
+      tap(control("Next page"));
+    assertTrue(popupStar("U+0061", "Add to favorites").performClick());
+    tap(text(keyboard, "Basic Latin"));
+    tap(text(keyboard, "Favorites"));
+    keyboard.setShift(true);
+    TextView star = popupStar("U+0041", "Remove from favorites");
+    PopupWindow popup = shadowOf(RuntimeEnvironment.getApplication()).getLatestPopupWindow();
+    assertNotNull(containingText(popup.getContentView(), "U+0061"));
+    assertNotNull(containingText(popup.getContentView(), "LATIN SMALL LETTER A"));
+    assertTrue(star.performClick());
+    assertEquals(0, codeKeyCount(keyboard));
+    assertEquals("", DirectBootAwarePreferences.get_protected_prefs(host.get(), "unicode_favorites")
+        .getString("codepoints", null));
+  }
+
   @Test public void removingOnlyFavoriteOnSecondPageReturnsToFirstPage()
   {
     for (int i = 0; i < 27; i++)
@@ -160,18 +177,16 @@ public class UnicodeKeyboardViewTest implements UnicodeKeyboardView.Listener
     View first = key("U+0000");
     View tenth = key("U+0009");
     View eleventh = key("U+000A");
-    View shift = control("Shift");
     View previous = control("Previous page");
     View thirdRowFirst = key("U+0014");
     View next = control("Next page");
-    View backspace = control("Backspace");
     assertEquals(tenth.getTop(), first.getTop());
     assertEquals(first.getLeft(), eleventh.getLeft());
-    assertTrue(shift.getLeft() < previous.getLeft());
+    assertTrue(boundsInKeyboard(previous).left >= keyboard.getWidth() * .15f);
     assertTrue(previous.getLeft() < thirdRowFirst.getLeft());
     assertTrue(thirdRowFirst.getLeft() < next.getLeft());
-    assertTrue(next.getLeft() < backspace.getLeft());
-    assertEquals(shift.getTop(), thirdRowFirst.getTop());
+    assertTrue(boundsInKeyboard(next).right <= keyboard.getWidth() * .85f);
+    assertEquals(previous.getTop(), thirdRowFirst.getTop());
 
     for (int page = 0; page < 4; page++)
       tap(next);
@@ -179,7 +194,7 @@ public class UnicodeKeyboardViewTest implements UnicodeKeyboardView.Listener
     assertEquals(first.getWidth(), key("U+0068").getWidth());
     assertEquals(thirdRowFirst.getLeft(), key("U+007C").getLeft());
     assertSame(next, control("Next page"));
-    assertSame(backspace, control("Backspace"));
+    assertTrue(boundsInKeyboard(next).right <= keyboard.getWidth() * .85f);
   }
 
   @Test public void pickerTakesOverTheBodyAndScrollsInRowMajorOrderEvenInRtl()
@@ -249,8 +264,7 @@ public class UnicodeKeyboardViewTest implements UnicodeKeyboardView.Listener
     View header = text(keyboard, "Basic Latin");
     View firstKey = key("U+0000");
     assertTrue(header.getHeight() < firstKey.getHeight());
-    assertTrue(header.getHeight() < footer.getHeight());
-    assertTrue(boundsInKeyboard(footer).top > boundsInKeyboard(control("Backspace")).top);
+    assertTrue(header.getHeight() < boundsInKeyboard(footer).bottom - boundsInKeyboard(control("Next page")).bottom);
     assertEquals(keyboard.getWidth(), footer.getWidth());
   }
 
@@ -280,7 +294,7 @@ public class UnicodeKeyboardViewTest implements UnicodeKeyboardView.Listener
       tap(control("Next page"));
     View lower = key("U+0061");
     assertEquals("a", ((TextView)lower).getText().toString());
-    tap(control("Shift"));
+    keyboard.setShift(true);
     assertEquals("A", ((TextView)lower).getText().toString());
     gesture(lower, true);
 
@@ -294,6 +308,7 @@ public class UnicodeKeyboardViewTest implements UnicodeKeyboardView.Listener
     assertTrue(inserted.isEmpty());
     popup.dismiss();
     tap(lower);
+    keyboard.setShift(false);
     tap(lower);
     assertEquals(Arrays.asList("A", "a"), inserted);
   }
@@ -315,27 +330,6 @@ public class UnicodeKeyboardViewTest implements UnicodeKeyboardView.Listener
     chooseBlock("High Surrogates", "Emoticons");
     tap(key("U+1F600"));
     assertEquals(Arrays.asList("\u0000", "\uD83D\uDE00"), inserted);
-  }
-
-  @Test public void holdingShiftLocksItUntilTappedAgain()
-  {
-    for (int page = 0; page < 3; page++)
-      tap(control("Next page"));
-    View lower = key("U+0061");
-    View shift = control("Shift");
-    gesture(shift, true);
-    tap(lower);
-    tap(lower);
-    tap(shift);
-    tap(lower);
-    assertEquals(Arrays.asList("A", "A", "a"), inserted);
-  }
-
-  @Test public void backspaceDoesNotInsertACharacter()
-  {
-    tap(control("Backspace"));
-    assertEquals(1, deletions);
-    assertTrue(inserted.isEmpty());
   }
 
   @Test public void reattachingTheSameViewClosesThePickerAndKeepsThePage()
@@ -552,5 +546,5 @@ public class UnicodeKeyboardViewTest implements UnicodeKeyboardView.Listener
   }
 
   @Override public void insert(String text) { inserted.add(text); }
-  @Override public void backspace() { deletions++; }
+  @Override public void clearShift() { keyboard.setShift(false); }
 }

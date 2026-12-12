@@ -5,6 +5,8 @@ import android.content.SharedPreferences;
 import android.graphics.drawable.RippleDrawable;
 import android.text.InputType;
 import android.os.SystemClock;
+import android.os.Looper;
+import java.util.concurrent.TimeUnit;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
@@ -140,8 +142,15 @@ public class UnicodeLayoutTest
     Keyboard2View view = bottomRow(ime.input);
     assertNotNull(view);
     KeyboardData footer = ReflectionHelpers.getField(view, "_keyboard");
-    assertEquals(1, footer.rows.size());
-    List<KeyboardData.Key> keys = footer.rows.get(0).keys;
+    assertEquals(2, footer.rows.size());
+    List<KeyboardData.Key> controls = footer.rows.get(0).keys;
+    assertEquals(2, controls.size());
+    List<KeyboardData.Key> us = data.rows.get(data.rows.size() - 2).keys;
+    assertArrayEquals(us.get(0).keys, controls.get(0).keys);
+    assertArrayEquals(us.get(us.size() - 1).keys, controls.get(1).keys);
+    assertEquals(us.get(0).role, controls.get(0).role);
+    assertEquals(us.get(us.size() - 1).role, controls.get(1).role);
+    List<KeyboardData.Key> keys = footer.rows.get(1).keys;
     assertEquals(5, keys.size());
     for (int i = 0; i < keys.size(); i++)
     {
@@ -202,14 +211,174 @@ public class UnicodeLayoutTest
     assertEquals("\u00E1", ime.connection.getEditable().toString());
   }
 
-  private void touchBottomKey(float fraction, int dx, int dy)
+  @Test public void backspaceTapsRepeatsAndSwipesToForwardDelete()
+  {
+    startEditor(InputType.TYPE_CLASS_TEXT);
+    ime.incrTextLayout(1);
+    gesture(.925f, .25f, 0, 0);
+    assertEquals(1, downs(KeyEvent.KEYCODE_DEL));
+    assertEquals("", ime.connection.getEditable().toString());
+    gesture(.925f, .25f, 1, -1);
+    assertEquals(1, downs(KeyEvent.KEYCODE_FORWARD_DEL));
+    Config config = Config.globalConfig();
+    controlTouch(.925f, MotionEvent.ACTION_DOWN);
+    advance(config.longPressTimeout + 3 * config.longPressInterval);
+    assertTrue(downs(KeyEvent.KEYCODE_DEL) >= 3);
+    controlTouch(.925f, MotionEvent.ACTION_UP);
+    long count = downs(KeyEvent.KEYCODE_DEL);
+    advance(config.longPressTimeout);
+    assertEquals(count, downs(KeyEvent.KEYCODE_DEL));
+  }
+
+  private long downs(int code)
+  {
+    return ime.connection.events.stream().filter(event -> event.getKeyCode() == code
+        && event.getAction() == KeyEvent.ACTION_DOWN).count();
+  }
+
+  private View letterA()
+  {
+    startEditor(InputType.TYPE_CLASS_TEXT);
+    ime.incrTextLayout(1);
+    for (int i = 0; i < 3; i++)
+      press(ime.input, "Next page");
+    return find(ime.input, "U+0061,");
+  }
+
+  @Test public void shiftDoubleTapRespectsWindowAndLocksAcrossCharacters()
+  {
+    View a = letterA();
+    shift();
+    advance(501);
+    shift();
+    a.performClick();
+    shift();
+    advance(450);
+    shift();
+    a.performClick();
+    a.performClick();
+    shift();
+    a.performClick();
+    assertEquals("aAAa", ime.connection.getEditable().toString());
+  }
+
+  @Test public void heldShiftChordsAndLongPressLocks()
+  {
+    View a = letterA();
+    controlTouch(.075f, MotionEvent.ACTION_DOWN);
+    assertEquals("A", ((TextView)a).getText().toString());
+    a.performClick();
+    controlTouch(.075f, MotionEvent.ACTION_UP);
+    a.performClick();
+    controlTouch(.075f, MotionEvent.ACTION_DOWN);
+    advance(Config.globalConfig().longPressTimeout + 50);
+    controlTouch(.075f, MotionEvent.ACTION_UP);
+    a.performClick();
+    a.performClick();
+    shift();
+    a.performClick();
+    assertEquals("AaAAa", ime.connection.getEditable().toString());
+  }
+
+  @Test public void bottomRowConsumesOneShotShiftAndUnicodeDoesNotShiftTwice()
+  {
+    View a = letterA();
+    shift();
+    assertEquals("A", ((TextView)a).getText().toString());
+    touchBottomKey(.50f, 0, 0);
+    assertEquals("a", ((TextView)a).getText().toString());
+    press(ime.input, "Previous page");
+    press(ime.input, "Previous page");
+    shift();
+    press(ime.input, "U+0031,");
+    assertEquals(" 1", ime.connection.getEditable().toString());
+  }
+
+  @Test public void favoritesUseSimpleUnicodeCaseAndSearchJumpClearsLockedShift()
+  {
+    DirectBootAwarePreferences.get_protected_prefs(ime, "unicode_favorites").edit()
+        .putString("codepoints", "631,223").apply(); // U+0277, U+00DF
+    startEditor(InputType.TYPE_CLASS_TEXT);
+    ime.incrTextLayout(1);
+    press(ime.input, "Basic Latin.");
+    press(ime.input, "Favorites");
+    shift();
+    shift();
+    press(ime.input, "U+A7DD,");
+    press(ime.input, "U+00DF,");
+    assertEquals("\uA7DD\u00DF", ime.connection.getEditable().toString());
+    jumpToA();
+    press(ime.input, "U+0061,");
+    assertEquals("\uA7DD\u00DFa", ime.connection.getEditable().toString());
+  }
+
+  @Test public void searchJumpClearsShiftButKeepsOneShotCtrl()
+  {
+    startEditor(InputType.TYPE_CLASS_TEXT);
+    ime.incrTextLayout(1);
+    shift();
+    touchBottomKey(.085f, 0, 0);
+    jumpToA();
+    press(ime.input, "U+0061,");
+    assertTrue(ime.connection.events.stream().anyMatch(event -> event.getKeyCode() == KeyEvent.KEYCODE_A
+        && event.isCtrlPressed() && !event.isShiftPressed()));
+    press(ime.input, "U+0061,");
+    assertEquals("a", ime.connection.getEditable().toString());
+  }
+
+  @Test public void searchJumpPreservesLockedFn()
+  {
+    startEditor(InputType.TYPE_CLASS_TEXT);
+    ime.incrTextLayout(1);
+    View footer = layoutFooter();
+    float x = footer.getWidth() * .225f, y = footer.getHeight() * .75f;
+    long down = SystemClock.uptimeMillis();
+    touch(footer, down, MotionEvent.ACTION_DOWN, x, y);
+    advance(Config.globalConfig().longPressTimeout + 50);
+    touch(footer, down, MotionEvent.ACTION_UP, x, y);
+    touchBottomKey(.50f, 0, 0);
+    assertEquals("\u00A0", ime.connection.getEditable().toString());
+    jumpToA();
+    touchBottomKey(.50f, 0, 0);
+    assertEquals("\u00A0\u00A0", ime.connection.getEditable().toString());
+  }
+
+  private void jumpToA()
+  {
+    press(ime.input, "Search Unicode");
+    ReflectionHelpers.callInstanceMethod(ime.input, "jumpTo",
+        ReflectionHelpers.ClassParameter.from(int.class, 0x61));
+  }
+
+  private void advance(long ms)
+  {
+    shadowOf(Looper.getMainLooper()).idleFor(ms, TimeUnit.MILLISECONDS);
+  }
+
+  private void shift() { gesture(.075f, .25f, 0, 0); }
+
+  private void controlTouch(float x, int action)
+  {
+    View footer = layoutFooter();
+    touch(footer, SystemClock.uptimeMillis(), action, footer.getWidth() * x, footer.getHeight() / 4f);
+  }
+
+  private View layoutFooter()
   {
     measureHeight(ime.input);
     ime.input.layout(0, 0, ime.input.getMeasuredWidth(), ime.input.getMeasuredHeight());
     View footer = bottomRow(ime.input);
     assertNotNull("Unicode must use the shared keyboard view for its bottom row", footer);
+    return footer;
+  }
+
+  private void touchBottomKey(float fraction, int dx, int dy) { gesture(fraction, .75f, dx, dy); }
+
+  private void gesture(float fraction, float row, int dx, int dy)
+  {
+    View footer = layoutFooter();
     float x = footer.getWidth() * fraction;
-    float y = footer.getHeight() / 2f;
+    float y = footer.getHeight() * row;
     float distance = Config.globalConfig().swipe_dist_px * 2f;
     long time = SystemClock.uptimeMillis();
     touch(footer, time, MotionEvent.ACTION_DOWN, x, y);
@@ -277,6 +446,8 @@ public class UnicodeLayoutTest
   private static View find(View view, String description)
   {
     CharSequence actual = view.getContentDescription();
+    if (actual == null && view instanceof TextView)
+      actual = ((TextView)view).getText();
     if (actual != null && actual.toString().startsWith(description))
       return view;
     if (view instanceof ViewGroup)

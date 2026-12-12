@@ -85,6 +85,24 @@ public final class Pointers implements Handler.Callback
     _shiftTap = null;
   }
 
+  void clearShift()
+  {
+    _shiftTap = null;
+    boolean changed = false;
+    for (int i = _ptrs.size() - 1; i >= 0; i--)
+    {
+      Pointer ptr = _ptrs.get(i);
+      if (ptr.value != null && ptr.value.equals(KeyValue.SHIFT))
+      {
+        stopLongPress(ptr);
+        _ptrs.remove(i);
+        changed = true;
+      }
+    }
+    if (changed)
+      _handler.onPointerFlagsChanged(false);
+  }
+
   public boolean isKeyDown(KeyboardData.Key k)
   {
     for (Pointer p : _ptrs)
@@ -273,6 +291,8 @@ public final class Pointers implements Handler.Callback
     return false;
   }
 
+  static final int UNICODE_POINTER = Integer.MIN_VALUE;
+
   public void onTouchDown(float x, float y, int pointerId, KeyboardData.Key key, long eventTime)
   {
     Pointer previousShiftTap = _shiftTap;
@@ -284,7 +304,10 @@ public final class Pointers implements Handler.Callback
     // Don't take latched modifiers into account if an other key is pressed.
     // The other key already "own" the latched modifiers and will clear them.
     Modifiers mods = getModifiers(isOtherPointerDown());
-    KeyValue value = _handler.modifyKey(key.keys[0], mods);
+    // Unicode slots already contain their UCD uppercase mapping. Keep Shift
+    // for the event and latch lifecycle, but don't transform the text twice.
+    KeyValue value = _handler.modifyKey(key.keys[0],
+        pointerId == UNICODE_POINTER ? mods.withoutShift() : mods);
     Pointer ptr = make_pointer(pointerId, key, value, x, y, mods);
     if (ptr.hasFlagsAny(FLAG_P_DOUBLE_TAP_LOCK) && !isShiftTouchActive())
     {
@@ -863,6 +886,18 @@ public final class Pointers implements Handler.Callback
         }
       }
       return false;
+    }
+
+    private Modifiers withoutShift()
+    {
+      if (!has(KeyValue.Modifier.SHIFT))
+        return this;
+      KeyValue[] result = new KeyValue[_size];
+      int n = 0;
+      for (int i = 0; i < _size; i++)
+        if (!_mods[i].equals(KeyValue.SHIFT))
+          result[n++] = _mods[i];
+      return new Modifiers(result, n);
     }
 
     /** Return a copy of this object with an extra modifier added. */

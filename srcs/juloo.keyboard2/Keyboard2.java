@@ -24,7 +24,6 @@ import androidx.core.content.ContextCompat;
 import java.util.AbstractMap.SimpleEntry;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -135,11 +134,12 @@ public class Keyboard2 extends InputMethodService
               _unicode_bottom_row.tapKey(KeyValue.makeStringKey(text));
             }
 
-            public void backspace()
+            public void clearShift()
             {
-              _unicode_bottom_row.tapKey(KeyValue.getKeyByName("backspace"));
+              _unicode_bottom_row.clearShift();
             }
           });
+      _unicode_bottom_row.setShiftListener(_unicode_keyboard_view::setShift);
     }
     // Text layouts can have different heights. Use the first configured text
     // layout as a stable reference, even if Unicode itself is the first slot.
@@ -157,8 +157,16 @@ public class Keyboard2 extends InputMethodService
       standard = LayoutModifier.modify_layout(reference.bottom_row ? reference
           : loadLayout(R.xml.latn_qwerty_us), false, false);
     KeyboardData.Row bottom = standard.rows.get(standard.rows.size() - 1);
+    KeyboardData us = LayoutModifier.modify_layout(loadLayout(R.xml.latn_qwerty_us), false, false);
+    KeyboardData.Row actions = us.rows.get(us.rows.size() - 2);
+    actions = actions.updateWidth(bottom.keysWidth);
+    KeyboardData.Key shift = actions.keys.get(0);
+    KeyboardData.Key backspace = actions.keys.get(actions.keys.size() - 1);
+    // Leave the middle of the US row open for page navigation and six characters.
+    actions = actions.with_keys(Arrays.asList(shift,
+        backspace.withShift(bottom.keysWidth - shift.width - backspace.width)));
     _unicode_bottom_row.setKeyboard(KeyboardData.UNICODE_LAYOUT.with_rows(
-        Collections.singletonList(bottom)), false);
+        Arrays.asList(actions, bottom)), false);
     int candidatesHeight = should_show_candidates() ? (int)CandidatesView.row_height(_config) : 0;
     _unicode_keyboard_view.refreshAppearance(_config, modified.keysHeight, candidatesHeight);
     return _unicode_keyboard_view;
@@ -642,7 +650,7 @@ public class Keyboard2 extends InputMethodService
           break;
 
         case CAPS_LOCK:
-          set_shift_state(true, true);
+          active_key_view().set_shift_state(true, true);
           break;
 
         case SWITCH_VOICE_TYPING:
