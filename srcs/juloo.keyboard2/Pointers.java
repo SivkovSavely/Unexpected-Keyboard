@@ -31,7 +31,9 @@ public final class Pointers implements Handler.Callback
   private Config _config;
   private float _previewDistance;
   private Pointer _hold_owner;
-  /** The current Shift press or the last uninterrupted manual Shift latch. */
+  private static final int SHIFT_TAP_MAX_MS = 200;
+  private static final int SHIFT_DOUBLE_TAP_GAP_MS = 500;
+  /** The current Shift press or the last uninterrupted tap, including one that cleared autocap. */
   private Pointer _shiftTap;
 
   public Pointers(IPointerEventHandler h, Config c)
@@ -163,7 +165,7 @@ public final class Pointers implements Handler.Callback
     if (ptr == null)
       return;
     boolean shiftTap = ptr == _shiftTap
-        && eventTime - ptr.shiftTapTime <= ViewConfiguration.getTapTimeout();
+        && eventTime - ptr.shiftTapTime <= SHIFT_TAP_MAX_MS;
     _shiftTap = null;
     if (ptr == _hold_owner || cancelled)
     {
@@ -210,6 +212,12 @@ public final class Pointers implements Handler.Callback
         lockPointer(latched, false);
       else // Otherwise, unlatch
       {
+        if (shiftTap && latched.hasFlagsAny(FLAG_P_FAKE) && !latched.hasFlagsAny(FLAG_P_LOCKED))
+        {
+          ptr.pointerId = -1;
+          ptr.shiftTapTime = eventTime;
+          _shiftTap = ptr;
+        }
         removePtr(latched);
         _handler.onPointerUp(ptr_value, ptr.modifiers);
       }
@@ -221,6 +229,11 @@ public final class Pointers implements Handler.Callback
         clearLatched();
       ptr.flags |= FLAG_P_LATCHED;
       ptr.pointerId = -1;
+      if (shiftTap && ptr.shiftDoubleTap)
+      {
+        lockPointer(ptr, false);
+        return;
+      }
       if (shiftTap && !ptr.hasFlagsAny(FLAG_P_LOCKED))
       {
         ptr.shiftTapTime = eventTime;
@@ -252,6 +265,14 @@ public final class Pointers implements Handler.Callback
     return false;
   }
 
+  private boolean isShiftTouchActive()
+  {
+    for (Pointer p : _ptrs)
+      if (p.pointerId >= 0 && p.value != null && p.value.hasFlagsAny(KeyValue.FLAG_DOUBLE_TAP_LOCK))
+        return true;
+    return false;
+  }
+
   public void onTouchDown(float x, float y, int pointerId, KeyboardData.Key key, long eventTime)
   {
     Pointer previousShiftTap = _shiftTap;
@@ -265,12 +286,15 @@ public final class Pointers implements Handler.Callback
     Modifiers mods = getModifiers(isOtherPointerDown());
     KeyValue value = _handler.modifyKey(key.keys[0], mods);
     Pointer ptr = make_pointer(pointerId, key, value, x, y, mods);
-    if (ptr.hasFlagsAny(FLAG_P_DOUBLE_TAP_LOCK))
+    if (ptr.hasFlagsAny(FLAG_P_DOUBLE_TAP_LOCK) && !isShiftTouchActive())
     {
-      if (previousShiftTap != null && previousShiftTap == getLatched(ptr))
+      if (previousShiftTap != null && previousShiftTap.pointerId == -1
+          && previousShiftTap.key == key
+          && previousShiftTap.value.equals(value)
+          && getLatched(ptr) == (previousShiftTap.hasFlagsAny(FLAG_P_LATCHED) ? previousShiftTap : null))
       {
         long gap = eventTime - previousShiftTap.shiftTapTime;
-        ptr.shiftDoubleTap = gap >= 0 && gap <= ViewConfiguration.getDoubleTapTimeout();
+        ptr.shiftDoubleTap = gap >= 0 && gap <= SHIFT_DOUBLE_TAP_GAP_MS;
       }
       ptr.shiftTapTime = eventTime;
       _shiftTap = ptr;

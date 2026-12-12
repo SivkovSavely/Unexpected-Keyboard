@@ -4,7 +4,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.view.ViewConfiguration;
 import java.util.concurrent.TimeUnit;
 import org.junit.Before;
 import org.junit.Test;
@@ -75,7 +74,7 @@ public class ShiftTest implements Pointers.IPointerEventHandler
     config.double_tap_lock_shift = true;
     tap(SHIFT_KEY);
     assertLatched();
-    advance(ViewConfiguration.getDoubleTapTimeout() + 1);
+    advance(501);
     tap(SHIFT_KEY);
     assertOff();
   }
@@ -84,7 +83,7 @@ public class ShiftTest implements Pointers.IPointerEventHandler
   {
     config.double_tap_lock_shift = true;
     tap(SHIFT_KEY);
-    advance(ViewConfiguration.getDoubleTapTimeout() - 10);
+    advance(500);
     tap(SHIFT_KEY);
     assertLocked();
     tap(LETTER);
@@ -93,13 +92,25 @@ public class ShiftTest implements Pointers.IPointerEventHandler
     assertOff();
   }
 
+  @Test public void twoHundredMillisecondPressesStillCountAsTaps()
+  {
+    down(SHIFT_KEY);
+    advance(200);
+    up(false);
+    advance(50);
+    down(SHIFT_KEY);
+    advance(200);
+    up(false);
+    assertLocked();
+  }
+
   @Test public void secondPressTooLongForATapUnlatches()
   {
     config.double_tap_lock_shift = true;
     tap(SHIFT_KEY);
     advance(50);
     down(SHIFT_KEY);
-    advance(ViewConfiguration.getTapTimeout() + 1);
+    advance(201);
     up(false);
     assertOff();
   }
@@ -108,7 +119,7 @@ public class ShiftTest implements Pointers.IPointerEventHandler
   {
     config.double_tap_lock_shift = true;
     down(SHIFT_KEY);
-    advance(ViewConfiguration.getTapTimeout() + 1);
+    advance(201);
     up(false);
     assertLatched();
     advance(50);
@@ -125,12 +136,29 @@ public class ShiftTest implements Pointers.IPointerEventHandler
     assertLocked();
   }
 
-  @Test public void autocapIsNotTheFirstTap()
+  @Test public void firstTapClearsAutocapAndSecondLocksShift()
   {
     config.double_tap_lock_shift = true;
     pointers.set_fake_pointer_state(SHIFT_KEY, KeyValue.SHIFT, true, false);
     tap(SHIFT_KEY);
     assertOff();
+    advance(50);
+    tap(SHIFT_KEY);
+    assertLocked();
+    pointers.set_fake_pointer_state(SHIFT_KEY, KeyValue.SHIFT, false, false);
+    assertLocked();
+    tap(SHIFT_KEY);
+    assertOff();
+    tap(SHIFT_KEY);
+    assertLatched();
+  }
+
+  @Test public void interveningLetterBreaksDoubleTapFromAutocap()
+  {
+    pointers.set_fake_pointer_state(SHIFT_KEY, KeyValue.SHIFT, true, false);
+    tap(SHIFT_KEY);
+    tap(LETTER);
+    assertEquals(key("a"), released);
     tap(SHIFT_KEY);
     assertLatched();
   }
@@ -187,6 +215,31 @@ public class ShiftTest implements Pointers.IPointerEventHandler
     down(SHIFT_KEY);
     pointers.onTouchMove(50 + config.swipe_dist_px + 1, 50, 0);
     up(false);
+    assertOff();
+  }
+
+  @Test public void overlappingShiftTouchesDoNotLock()
+  {
+    down(SHIFT_KEY);
+    advance(20);
+    pointers.onTouchDown(50, 50, 1, SHIFT_KEY, SystemClock.uptimeMillis());
+    advance(20);
+    pointers.onTouchUp(1, 50, 50, false, SystemClock.uptimeMillis());
+    up(true); // Remove the first pointer so we can inspect the second.
+    assertLatched();
+  }
+
+  @Test public void twoTapsWhileAnotherShiftTouchIsDownDoNotLock()
+  {
+    down(SHIFT_KEY);
+    for (int id = 1; id <= 2; id++)
+    {
+      advance(20);
+      pointers.onTouchDown(50, 50, id, SHIFT_KEY, SystemClock.uptimeMillis());
+      advance(20);
+      pointers.onTouchUp(id, 50, 50, false, SystemClock.uptimeMillis());
+    }
+    up(true);
     assertOff();
   }
 
