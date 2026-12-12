@@ -119,6 +119,12 @@ final class LayoutEditorForms
     option(keyboard, "bottom_row", R.string.layout_editor_bottom, BOOLS);
     option(keyboard, "embedded_number_row", R.string.layout_editor_number, BOOLS);
     option(keyboard, "locale_extra_keys", R.string.layout_editor_locale, BOOLS);
+    CheckBox disable = new CheckBox(activity);
+    disable.setText(R.string.layout_editor_disable_caps);
+    disable.setChecked("false".equals(keyboard.getAttribute("autocapitalisation")));
+    disable.setOnCheckedChangeListener((v, checked) ->
+        setAttribute(keyboard, "autocapitalisation", checked ? "false" : ""));
+    host.addView(disable);
   }
 
   private void rows(Element keyboard, List<Element> rows, Element selected, boolean edit)

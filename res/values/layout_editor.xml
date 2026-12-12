@@ -53,6 +53,7 @@
     <string name="layout_editor_bottom">Append the standard bottom row</string>
     <string name="layout_editor_number">Has an embedded number row</string>
     <string name="layout_editor_locale">Allow locale-specific extra keys</string>
+    <string name="layout_editor_disable_caps">Disable automatic capitalization for this layout</string>
     <string name="layout_editor_height">Height</string>
     <string name="layout_editor_top_gap">Gap above the row</string>
     <string name="layout_editor_scale">Scale row to width</string>

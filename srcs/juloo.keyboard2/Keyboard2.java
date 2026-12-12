@@ -692,7 +692,8 @@ public class Keyboard2 extends InputMethodService
 
     public boolean is_text_layout_active()
     {
-      return _input_view == _keyboard_container_view && _currentSpecialLayout == null;
+      return _input_view == _keyboard_container_view && _currentSpecialLayout == null
+          && current_layout_unmodified().autocapitalisation;
     }
 
     public void set_compose_pending(boolean pending)

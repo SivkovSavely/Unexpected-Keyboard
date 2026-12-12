@@ -36,6 +36,7 @@ public final class KeyboardData
   public final boolean embedded_number_row;
   /** Whether extra keys from [method.xml] should be added to this layout. */
   public final boolean locale_extra_keys;
+  public final boolean autocapitalisation;
   final boolean built_in;
   /** Position of every keys on the layout, see [getKeys()]. */
   private Map<KeyValue, KeyPos> _key_pos = null;
@@ -240,6 +241,7 @@ public final class KeyboardData
     boolean bottom_row = attribute_bool(parser, "bottom_row", true);
     boolean embedded_number_row = attribute_bool(parser, "embedded_number_row", false);
     boolean locale_extra_keys = attribute_bool(parser, "locale_extra_keys", true);
+    boolean autocapitalisation = attribute_bool(parser, "autocapitalisation", true);
     float specified_kw = attribute_float(parser, "width", 0f);
     String script = parser.getAttributeValue(null, "script");
     if (script != null && script.equals(""))
@@ -270,7 +272,7 @@ public final class KeyboardData
     }
     float kw = (specified_kw != 0f) ? specified_kw : compute_max_width(rows);
     return new KeyboardData(rows, kw, modmap, script, numpad_script, name,
-        bottom_row, embedded_number_row, locale_extra_keys, built_in);
+        bottom_row, embedded_number_row, locale_extra_keys, built_in, autocapitalisation);
   }
 
   private static float compute_max_width(List<Row> rows)
@@ -291,12 +293,12 @@ public final class KeyboardData
   protected KeyboardData(List<Row> rows_, float kw, Modmap mm, String sc,
       String npsc, String name_, boolean bottom_row_, boolean embedded_number_row_, boolean locale_extra_keys_)
   {
-    this(rows_, kw, mm, sc, npsc, name_, bottom_row_, embedded_number_row_, locale_extra_keys_, false);
+    this(rows_, kw, mm, sc, npsc, name_, bottom_row_, embedded_number_row_, locale_extra_keys_, false, true);
   }
 
   private KeyboardData(List<Row> rows_, float kw, Modmap mm, String sc,
       String npsc, String name_, boolean bottom_row_, boolean embedded_number_row_,
-      boolean locale_extra_keys_, boolean built_in_)
+      boolean locale_extra_keys_, boolean built_in_, boolean autocapitalisation_)
   {
     float kh = 0.f;
     for (Row r : rows_)
@@ -311,6 +313,7 @@ public final class KeyboardData
     bottom_row = bottom_row_;
     embedded_number_row = embedded_number_row_;
     locale_extra_keys = locale_extra_keys_;
+    autocapitalisation = autocapitalisation_;
     built_in = built_in_;
   }
 
@@ -323,7 +326,7 @@ public final class KeyboardData
   {
     return new KeyboardData(rows_, compute_max_width(rows_), modmap, script,
         numpad_script, name, bottom_row, embedded_number_row,
-        locale_extra_keys, built_in);
+        locale_extra_keys, built_in, autocapitalisation);
   }
 
   String spacebar_label(KeyValue modified, boolean text_layout)

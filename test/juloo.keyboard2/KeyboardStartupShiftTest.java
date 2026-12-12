@@ -72,6 +72,26 @@ public class KeyboardStartupShiftTest
     assertEquals(key("a"), firstLetterAfterReattachment(SEARCH));
   }
 
+  @Test public void ipaOptOutLeavesManualShiftAndOtherLayoutsAlone()
+  {
+    Config.globalPrefs().edit().putString("layouts", "[{\"kind\":\"custom\",\"xml\":\""
+        + "<keyboard autocapitalisation='false'><row><key c='shift'/><key c='a'/></row></keyboard>"
+        + "\"},\"system\"]").apply();
+    startEditor(MESSAGE, "");
+    assertFalse(ime.current_layout_unmodified().autocapitalisation);
+    drainCapsCallbacks();
+    assertEquals(key("a"), letter());
+    tap("shift");
+    assertEquals(key("A"), letter());
+    ime.setTextLayout(1);
+    assertEquals(key("A"), letter());
+    ime.setTextLayout(0);
+    drainCapsCallbacks();
+    assertEquals(key("a"), letter());
+    ime.setTextLayout(1);
+    assertEquals(key("A"), letter());
+  }
+
   @Test public void languageLayoutChangeRestoresSentenceShift()
   {
     startEditor(MESSAGE, "");
