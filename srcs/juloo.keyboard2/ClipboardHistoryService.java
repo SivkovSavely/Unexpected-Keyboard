@@ -5,7 +5,9 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.os.Build.VERSION;
 import java.util.ArrayList;
-import java.util.Iterator;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
@@ -15,6 +17,7 @@ public final class ClipboardHistoryService
   public static void on_startup(Context ctx, ClipboardPasteCallback cb)
   {
     get_service(ctx);
+    refresh_config();
     _paste_callback = cb;
   }
 
@@ -29,15 +32,10 @@ public final class ClipboardHistoryService
     return _service;
   }
 
-  public static void set_history_enabled(boolean e)
+  public static void refresh_config()
   {
-    Config.globalConfig().set_clipboard_history_enabled(e);
-    if (_service == null)
-      return;
-    if (e)
-      _service.add_current_clip();
-    else
-      _service.clear_history();
+    if (_service != null)
+      _service.update_history();
   }
 
   /** Send the given string to the editor. */
@@ -47,10 +45,8 @@ public final class ClipboardHistoryService
       _paste_callback.paste_from_clipboard_pane(clip);
   }
 
-  /** The maximum size limits the amount of user data stored in memory but also
-      gives a sense to the user that the history is not persisted and can be
-      forgotten as soon as the app stops. */
-  public static final int MAX_HISTORY_SIZE = 6;
+  private final Handler _handler = new Handler(Looper.getMainLooper());
+  private final Runnable _expire = this::update_history;
 
   static ClipboardHistoryService _service = null;
   static ClipboardPasteCallback _paste_callback = null;
@@ -68,66 +64,65 @@ public final class ClipboardHistoryService
 
   public synchronized List<String> clear_expired_and_get_history()
   {
-    long now_ms = System.currentTimeMillis();
+    prune();
     List<String> dst = new ArrayList<String>();
-    Iterator<HistoryEntry> it = _history.iterator();
-    while (it.hasNext())
-    {
-      HistoryEntry ent = it.next();
-      if (ent.expiry_timestamp <= now_ms)
-        it.remove();
-      else
-        dst.add(ent.content);
-    }
+    for (HistoryEntry entry : _history)
+      dst.add(entry.content);
     return dst;
+  }
+
+  private void prune()
+  {
+    _handler.removeCallbacks(_expire);
+    Config config = Config.globalConfig();
+    int limit = config.clipboard_history_limit;
+    if (!config.clipboard_history_enabled)
+      _history.clear();
+    else if (limit < -1 && _history.size() > -limit)
+      _history.subList(-limit, _history.size()).clear();
+    else if (limit > 0)
+    {
+      long cutoff = SystemClock.elapsedRealtime() - TimeUnit.MINUTES.toMillis(limit);
+      while (!_history.isEmpty())
+      {
+        int oldest = _history.size() - 1;
+        long remaining = _history.get(oldest).copiedAt - cutoff;
+        if (remaining > 0)
+        {
+          _handler.postDelayed(_expire, remaining);
+          break;
+        }
+        _history.remove(oldest);
+      }
+    }
+  }
+
+  private synchronized void update_history()
+  {
+    prune();
+    if (_listener != null)
+      _listener.on_clipboard_history_change();
   }
 
   /** This will call [on_clipboard_history_change]. */
   public synchronized void remove_history_entry(String clip)
   {
-    int last_pos = _history.size() - 1;
-    boolean last_pos_changed = false;
-    for (int pos = last_pos; pos >= 0; pos--)
-    {
-      if (!_history.get(pos).content.equals(clip))
-        continue;
-      // Removing the current clipboard, clear the system clipboard.
-      if (pos == last_pos)
-        last_pos_changed = true;
-      _history.remove(pos);
-    }
-    if (last_pos_changed)
-    {
-      if (VERSION.SDK_INT >= 28)
-        _cm.clearPrimaryClip();
-      else
-        _cm.setText("");
-    }
-    if (_listener != null)
-      _listener.on_clipboard_history_change();
+    for (int pos = _history.size() - 1; pos >= 0; pos--)
+      if (_history.get(pos).content.equals(clip))
+        _history.remove(pos);
+    update_history();
   }
 
   /** Add clipboard entries to the history, skipping consecutive duplicates and
       empty strings. */
   public synchronized void add_clip(String clip)
   {
-    if (!Config.globalConfig().clipboard_history_enabled)
+    if (!Config.globalConfig().clipboard_history_enabled || clip.isEmpty())
       return;
-    int size = _history.size();
-    if (clip.equals("") || (size > 0 && _history.get(0).content.equals(clip)))
-      return;
-    if (size >= MAX_HISTORY_SIZE)
-      _history.remove(size - 1);
-    _history.add(0,new HistoryEntry(clip));
-    if (_listener != null)
-      _listener.on_clipboard_history_change();
-  }
-
-  public synchronized void clear_history()
-  {
-    _history.clear();
-    if (_listener != null)
-      _listener.on_clipboard_history_change();
+    if (!_history.isEmpty() && _history.get(0).content.equals(clip))
+      _history.remove(0);
+    _history.add(0, new HistoryEntry(clip));
+    update_history();
   }
 
   public void set_on_clipboard_history_change(OnClipboardHistoryChange l) { _listener = l; }
@@ -140,6 +135,8 @@ public final class ClipboardHistoryService
   /** Add what is currently in the system clipboard into the history. */
   void add_current_clip()
   {
+    if (!Config.globalConfig().clipboard_history_enabled)
+      return;
     ClipData clip = null;
     // getPrimaryClip might throw when the keyboard is disconnected.
     try { clip = _cm.getPrimaryClip(); } catch (Exception _e) {}
@@ -152,10 +149,6 @@ public final class ClipboardHistoryService
       if (text != null)
         add_clip(text.toString());
     }
-  }
-
-  int get_history_ttl_minutes() {
-    return Config.globalConfig().clipboard_history_duration;
   }
 
   final class SystemListener implements ClipboardManager.OnPrimaryClipChangedListener
@@ -173,18 +166,11 @@ public final class ClipboardHistoryService
   {
     public final String content;
 
-    /** Time at which the entry expires. */
-    public final long expiry_timestamp;
+    public final long copiedAt = SystemClock.elapsedRealtime();
 
     public HistoryEntry(String c)
     {
       content = c;
-        final int historyTtlMinutes = _service.get_history_ttl_minutes();
-        if (historyTtlMinutes >= 0) {
-            expiry_timestamp = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(historyTtlMinutes);
-        } else {
-            expiry_timestamp = Long.MAX_VALUE;
-        }
     }
   }
 

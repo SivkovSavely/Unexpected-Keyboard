@@ -125,12 +125,20 @@
     <item>15</item>
   </string-array>
   <string-array name="pref_clipboard_duration_entries">
+    <item>@string/clipboard_last_5</item>
+    <item>@string/clipboard_last_10</item>
+    <item>@string/clipboard_last_20</item>
+    <item>@string/clipboard_last_50</item>
     <item>@string/pref_clipboard_history_duration_1</item>
     <item>@string/pref_clipboard_history_duration_5</item>
     <item>@string/pref_clipboard_history_duration_30</item>
     <item>@string/pref_clipboard_history_duration_stop</item>
   </string-array>
   <string-array name="pref_clipboard_duration_values">
+    <item>-5</item>
+    <item>-10</item>
+    <item>-20</item>
+    <item>-50</item>
     <item>1</item>
     <item>5</item>
     <item>30</item>

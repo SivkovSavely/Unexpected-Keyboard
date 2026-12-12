@@ -2,6 +2,7 @@ package juloo.keyboard2;
 
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
 import android.preference.PreferenceActivity;
@@ -37,10 +38,23 @@ public class SettingsActivity extends PreferenceActivity
     // one used by the keyboard, which have been migrated.
     try
     {
-      Config.migrate(getPreferenceManager().getSharedPreferences());
+      SharedPreferences settings = getPreferenceManager().getSharedPreferences();
+      Config.migrate(settings);
+      // The former in-keyboard checkbox wrote only to the IME store.
+      String key = "clipboard_history_enabled";
+      if (Build.VERSION.SDK_INT >= 24 && !settings.contains(key))
+        settings.edit().putBoolean(key, DirectBootAwarePreferences.get_protected_prefs(this)
+            .getBoolean(key, true)).apply();
     }
     catch (Exception _e) { fallbackEncrypted(); return; }
     addPreferencesFromResource(R.xml.settings);
+    if (Build.VERSION.SDK_INT >= 24)
+      findPreference("clipboard_history_enabled").setOnPreferenceChangeListener((pref, value) -> {
+        // Do not wait for onStop: disabling history must clear it immediately.
+        DirectBootAwarePreferences.get_protected_prefs(this).edit()
+          .putBoolean(pref.getKey(), (Boolean)value).apply();
+        return true;
+      });
 
     boolean foldableDevice = FoldStateTracker.isFoldableDevice(this);
     findPreference("margin_bottom_portrait_unfolded").setEnabled(foldableDevice);

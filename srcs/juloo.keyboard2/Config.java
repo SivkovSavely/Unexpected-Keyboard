@@ -78,7 +78,8 @@ public final class Config
   public boolean borderConfig;
   public int circle_sensitivity;
   public boolean clipboard_history_enabled;
-  public int clipboard_history_duration;
+  /** Positive minutes, -1 until exit, or a negated entry count. */
+  public int clipboard_history_limit;
   public boolean space_bar_auto_complete;
   public boolean physical_keyboard_hide;
 
@@ -206,8 +207,8 @@ public final class Config
     current_layout_narrow = _prefs.getInt(DirectBootAwarePreferences.CURRENT_LAYOUT_PORTRAIT, 0);
     current_layout_wide = _prefs.getInt(DirectBootAwarePreferences.CURRENT_LAYOUT_LANDSCAPE, 0);
     circle_sensitivity = Integer.valueOf(_prefs.getString("circle_sensitivity", "2"));
-    clipboard_history_enabled = _prefs.getBoolean("clipboard_history_enabled", false);
-    clipboard_history_duration = Integer.parseInt(_prefs.getString("clipboard_history_duration", "5"));
+    clipboard_history_enabled = _prefs.getBoolean("clipboard_history_enabled", true);
+    clipboard_history_limit = Integer.parseInt(_prefs.getString("clipboard_history_duration", "5"));
     space_bar_auto_complete = _prefs.getBoolean("space_bar_auto_complete", false);
     physical_keyboard_hide = _prefs.getString("physical_keyboard_behavior", "hide").equals("hide");
     float screen_width_dp = dm.widthPixels / dm.density;
@@ -232,12 +233,6 @@ public final class Config
     e.putInt(DirectBootAwarePreferences.CURRENT_LAYOUT_PORTRAIT, current_layout_narrow);
     e.putInt(DirectBootAwarePreferences.CURRENT_LAYOUT_LANDSCAPE, current_layout_wide);
     e.apply();
-  }
-
-  public void set_clipboard_history_enabled(boolean e)
-  {
-    clipboard_history_enabled = e;
-    _prefs.edit().putBoolean("clipboard_history_enabled", e).apply();
   }
 
   private float get_dip_pref(DisplayMetrics dm, String pref_name, float def)

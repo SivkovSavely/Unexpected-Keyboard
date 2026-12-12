@@ -1,14 +1,11 @@
 package juloo.keyboard2;
 
-import android.app.AlertDialog;
 import android.content.Context;
-import android.content.DialogInterface;
 import android.util.AttributeSet;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.TextView;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -22,31 +19,40 @@ public final class ClipboardHistoryView extends NonScrollListView
   public ClipboardHistoryView(Context ctx, AttributeSet attrs)
   {
     super(ctx, attrs);
-    _history = Collections.EMPTY_LIST;
     _adapter = this.new ClipboardEntriesAdapter();
     _service = ClipboardHistoryService.get_service(ctx);
-    if (_service != null)
-    {
-      _service.set_on_clipboard_history_change(this);
-      _history = _service.clear_expired_and_get_history();
-    }
+    _history = _service == null ? Collections.emptyList() : _service.clear_expired_and_get_history();
     setAdapter(_adapter);
   }
 
-  /** The history entry at index [pos] is removed from the history and added to
-      the list of pinned clipboards. */
-  public void pin_entry(int pos)
+  @Override
+  protected void onAttachedToWindow()
   {
-    ClipboardPinView v = (ClipboardPinView)((ViewGroup)getParent().getParent()).findViewById(R.id.clipboard_pin_view);
-    String clip = _history.get(pos);
-    v.add_entry(clip);
-    _service.remove_history_entry(clip);
+    super.onAttachedToWindow();
+    if (_service != null)
+    {
+      _service.set_on_clipboard_history_change(this);
+      update_data();
+    }
   }
 
-  /** Send the specified entry to the editor. */
-  public void paste_entry(int pos)
+  @Override
+  protected void onDetachedFromWindow()
   {
-    ClipboardHistoryService.paste(_history.get(pos));
+    if (_service != null)
+      _service.set_on_clipboard_history_change(null);
+    _history = Collections.emptyList();
+    _adapter.notifyDataSetChanged();
+    super.onDetachedFromWindow();
+  }
+
+  private void pin_entry(String clip)
+  {
+    if (getParent() == null || !_history.contains(clip))
+      return;
+    ClipboardPinView pinned = ((ViewGroup)getParent()).findViewById(R.id.clipboard_pin_view);
+    pinned.add_entry(clip);
+    _service.remove_history_entry(clip);
   }
 
   @Override
@@ -58,7 +64,8 @@ public final class ClipboardHistoryView extends NonScrollListView
   @Override
   protected void onWindowVisibilityChanged(int visibility)
   {
-    if (visibility == View.VISIBLE)
+    super.onWindowVisibilityChanged(visibility);
+    if (visibility == View.VISIBLE && _service != null)
       update_data();
   }
 
@@ -85,40 +92,11 @@ public final class ClipboardHistoryView extends NonScrollListView
     {
       if (v == null)
         v = View.inflate(getContext(), R.layout.clipboard_history_entry, null);
-      ((TextView)v.findViewById(R.id.clipboard_entry_text))
-        .setText(_history.get(pos));
-      v.findViewById(R.id.clipboard_entry_addpin).setOnClickListener(
-          new View.OnClickListener()
-          {
-            @Override
-            public void onClick(View v) { pin_entry(pos); }
-          });
-      v.findViewById(R.id.clipboard_entry_paste).setOnClickListener(
-          new View.OnClickListener()
-          {
-            @Override
-            public void onClick(View v) { paste_entry(pos); }
-          });
-      // v.findViewById(R.id.clipboard_entry_removehist).setOnClickListener(
-      //     new View.OnClickListener()
-      //     {
-      //       @Override
-      //       public void onClick(View v)
-      //       {
-      //         AlertDialog d = new AlertDialog.Builder(getContext())
-      //           .setTitle(R.string.clipboard_remove_confirm)
-      //           .setPositiveButton(R.string.clipboard_remove_confirmed,
-      //               new DialogInterface.OnClickListener(){
-      //                 public void onClick(DialogInterface _dialog, int _which)
-      //                 {
-      //                   _service.remove_history_entry(_history.get(pos));
-      //                 }
-      //               })
-      //           .setNegativeButton(android.R.string.cancel, null)
-      //           .create();
-      //         Utils.show_dialog_on_ime(d, v.getWindowToken());
-      //       }
-      //     });
+      String clip = _history.get(pos);
+      TextView preview = v.findViewById(R.id.clipboard_entry_text);
+      preview.setText(clip);
+      preview.setOnClickListener(view -> ClipboardHistoryService.paste(clip));
+      v.findViewById(R.id.clipboard_entry_addpin).setOnClickListener(view -> pin_entry(clip));
       return v;
     }
   }

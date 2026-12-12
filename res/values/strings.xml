@@ -168,6 +168,12 @@
     <string name="clipboard_remove_confirmed">Yes</string>
     <string name="toast_no_voice_input">No voice typing app installed</string>
     <string name="pref_category_clipboard">Clipboard</string>
+    <string name="clipboard_history_summary">Keep recent copies in memory until the app stops. Turning this off clears recent copies. Pinned items never expire.</string>
+    <string name="clipboard_history_retention">History limit</string>
+    <string name="clipboard_last_5">Last 5 entries</string>
+    <string name="clipboard_last_10">Last 10 entries</string>
+    <string name="clipboard_last_20">Last 20 entries</string>
+    <string name="clipboard_last_50">Last 50 entries</string>
     <string name="pref_clipboard_history_duration">Clipboard memory duration</string>
     <string name="pref_clipboard_history_duration_1">At most 1 minute</string>
     <string name="pref_clipboard_history_duration_5">At most 5 minutes</string>
