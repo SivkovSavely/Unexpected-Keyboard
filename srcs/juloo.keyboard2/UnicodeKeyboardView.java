@@ -1,6 +1,7 @@
 package juloo.keyboard2;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.content.res.TypedArray;
 import android.graphics.Color;
@@ -35,6 +36,7 @@ public final class UnicodeKeyboardView extends LinearLayout
   }
 
   private static final int COLUMNS = 10;
+  private static final int FAVORITES = -1;
   private static final int PAGE_SIZE = 3 * COLUMNS - 4;
   private static final String[] C0_LABELS = {
     "NUL", "SOH", "STX", "ETX", "EOT", "ENQ", "ACK", "BEL",
@@ -46,6 +48,10 @@ public final class UnicodeKeyboardView extends LinearLayout
   private enum Shift { OFF, ONCE, LOCKED }
 
   private final UnicodeData data;
+  private final SharedPreferences favoritePrefs;
+  private final List<Integer> favorites = new ArrayList<>();
+  private final TextView emptyFavorites;
+  private final LinearLayout picker;
   private final Listener listener;
   private final int keyColor, actionColor, labelColor;
   private final LinearLayout header;
@@ -74,6 +80,9 @@ public final class UnicodeKeyboardView extends LinearLayout
     this.listener = listener;
     this.bottomRow = bottomRow;
     data = UnicodeData.load(context);
+    favoritePrefs = DirectBootAwarePreferences.get_protected_prefs(context, "unicode_favorites");
+    for (String value : TextUtils.split(favoritePrefs.getString("codepoints", ""), ","))
+      favorites.add(Integer.valueOf(value));
     setOrientation(VERTICAL);
     setLayoutDirection(LAYOUT_DIRECTION_LTR);
 
@@ -113,6 +122,11 @@ public final class UnicodeKeyboardView extends LinearLayout
     normal = new LinearLayout(context);
     normal.setOrientation(VERTICAL);
     body.addView(normal, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+    emptyFavorites = new TextView(context);
+    emptyFavorites.setText(R.string.unicode_favorites_empty);
+    emptyFavorites.setGravity(Gravity.CENTER);
+    emptyFavorites.setPadding(dp(12), 0, dp(12), 0);
+    normal.addView(emptyFavorites, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 2));
 
     shiftKey = button("", 0, 20, actionColor,
         () -> setShift(shift == Shift.OFF ? Shift.ONCE : Shift.OFF));
@@ -156,6 +170,13 @@ public final class UnicodeKeyboardView extends LinearLayout
 
     normal.addView(bottomRow, new LayoutParams(LayoutParams.MATCH_PARENT, 0));
 
+    picker = new LinearLayout(context);
+    picker.setOrientation(VERTICAL);
+    Button favoritesButton = button(str(R.string.unicode_favorites), 0, 14, keyColor, () -> {
+      showBlocks(false);
+      selectBlock(FAVORITES);
+    });
+    picker.addView(favoritesButton, new LayoutParams(LayoutParams.MATCH_PARENT, dp(36)));
     blocks = new GridView(context);
     blocks.setLayoutDirection(LAYOUT_DIRECTION_LTR);
     blocks.setNumColumns(2);
@@ -170,8 +191,9 @@ public final class UnicodeKeyboardView extends LinearLayout
       showBlocks(false);
       selectBlock(position);
     });
-    blocks.setVisibility(GONE);
-    body.addView(blocks, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+    picker.addView(blocks, new LayoutParams(LayoutParams.MATCH_PARENT, 0, 1));
+    picker.setVisibility(GONE);
+    body.addView(picker, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
     render();
   }
@@ -194,6 +216,7 @@ public final class UnicodeKeyboardView extends LinearLayout
         button.setTextColor(keyLabelColor());
       }
       searchIcon.setTint(keyLabelColor());
+      emptyFavorites.setTextColor(keyLabelColor());
       ((BlockAdapter)blocks.getAdapter()).notifyDataSetChanged();
       updateTitleDescription();
     }
@@ -317,7 +340,7 @@ public final class UnicodeKeyboardView extends LinearLayout
 
   private void selectBlock(int index)
   {
-    if (index < 0 || index >= data.blocks.size())
+    if (index < FAVORITES || index >= data.blocks.size())
       return;
     blockIndex = index;
     page = 0;
@@ -338,6 +361,8 @@ public final class UnicodeKeyboardView extends LinearLayout
 
   private int lastPage()
   {
+    if (blockIndex == FAVORITES)
+      return Math.max(0, favorites.size() - 1) / PAGE_SIZE;
     if (data.blocks.isEmpty())
       return 0;
     UnicodeData.Block current = data.blocks.get(blockIndex);
@@ -346,10 +371,13 @@ public final class UnicodeKeyboardView extends LinearLayout
 
   private int codePoint(int slot)
   {
+    int offset = page * PAGE_SIZE + slot;
+    if (blockIndex == FAVORITES)
+      return offset < favorites.size() ? favorites.get(offset) : -1;
     if (data.blocks.isEmpty())
       return -1;
     UnicodeData.Block current = data.blocks.get(blockIndex);
-    int cp = current.start + page * PAGE_SIZE + slot;
+    int cp = current.start + offset;
     if (cp > current.end)
       return -1;
     return shift == Shift.OFF ? cp : data.uppercase(cp);
@@ -375,7 +403,15 @@ public final class UnicodeKeyboardView extends LinearLayout
   {
     clearHighlight();
     boolean available = !data.blocks.isEmpty();
-    blockTitle.setText(available ? data.blocks.get(blockIndex).name : str(R.string.unicode_unavailable));
+    boolean saved = blockIndex == FAVORITES;
+    boolean empty = saved && favorites.isEmpty();
+    emptyFavorites.setTextColor(keyLabelColor());
+    emptyFavorites.setVisibility(empty ? VISIBLE : GONE);
+    for (int row = 0; row < 2; row++)
+      ((View)keys[row * COLUMNS].getParent()).setVisibility(empty ? GONE : VISIBLE);
+    setAvailable(shiftKey, !saved);
+    blockTitle.setText(saved ? str(R.string.unicode_favorites) :
+        available ? data.blocks.get(blockIndex).name : str(R.string.unicode_unavailable));
     setAvailable(blockTitle, available);
     setAvailable(previousBlock, blockIndex > 0);
     setAvailable(nextBlock, blockIndex + 1 < data.blocks.size());
@@ -414,15 +450,15 @@ public final class UnicodeKeyboardView extends LinearLayout
     }
   }
 
-  private boolean blocksVisible() { return blocks.getVisibility() == VISIBLE; }
+  private boolean blocksVisible() { return picker.getVisibility() == VISIBLE; }
 
   private void showBlocks(boolean show)
   {
     dismissInfo();
-    blocks.setVisibility(show ? VISIBLE : GONE);
+    picker.setVisibility(show ? VISIBLE : GONE);
     normal.setVisibility(show ? GONE : VISIBLE);
     if (show)
-      blocks.setSelection(blockIndex);
+      blocks.setSelection(Math.max(0, blockIndex));
     updateTitleDescription();
   }
 
@@ -450,13 +486,43 @@ public final class UnicodeKeyboardView extends LinearLayout
     content.setText(getContext().getString(R.string.unicode_character_details,
         UnicodeData.notation(cp), data.name(cp), data.category(cp)));
 
+    LinearLayout details = new LinearLayout(getContext());
+    details.setLayoutDirection(LAYOUT_DIRECTION_LTR);
+    details.setBaselineAligned(false);
+    details.addView(content, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1));
+    Button star = new Button(getContext(), null, android.R.attr.borderlessButtonStyle);
+    star.setPadding(0, 0, 0, 0);
+    star.setTextSize(28);
+    star.setShadowLayer(dp(2), 0, 0, Color.BLACK);
+    updateStar(star, favorites.contains(cp));
+    star.setOnClickListener(v -> {
+      boolean added = !favorites.remove(Integer.valueOf(cp));
+      if (added)
+        favorites.add(cp);
+      favoritePrefs.edit().putString("codepoints", TextUtils.join(",", favorites)).apply();
+      updateStar(star, added);
+      if (blockIndex == FAVORITES)
+      {
+        dismissInfo();
+        page = Math.min(page, lastPage());
+        render();
+      }
+    });
+    details.addView(star, new LayoutParams(dp(48), dp(48)));
     int width = Math.min(dp(320), getWidth());
-    info = new PopupWindow(content, width, LayoutParams.WRAP_CONTENT, false);
+    info = new PopupWindow(details, width, LayoutParams.WRAP_CONTENT, false);
     info.setBackgroundDrawable(surface(actionColor));
     info.setElevation(dp(6));
     info.setOutsideTouchable(true);
     info.setInputMethodMode(PopupWindow.INPUT_METHOD_NOT_NEEDED);
     info.showAsDropDown(anchor, (anchor.getWidth() - width) / 2, 0, Gravity.LEFT);
+  }
+
+  private void updateStar(Button star, boolean saved)
+  {
+    star.setText(saved ? "\u2605" : "\u2606");
+    star.setTextColor(saved ? 0xFFFFD700 : Color.WHITE);
+    star.setContentDescription(str(saved ? R.string.unicode_remove_favorite : R.string.unicode_add_favorite));
   }
 
   private void dismissInfo()

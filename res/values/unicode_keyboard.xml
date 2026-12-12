@@ -6,6 +6,10 @@
   <string name="unicode_open_blocks">%1$s. Show Unicode blocks</string>
   <string name="unicode_close_blocks">%1$s. Hide Unicode blocks</string>
   <string name="unicode_blocks">Unicode blocks</string>
+  <string name="unicode_favorites">Favorites</string>
+  <string name="unicode_add_favorite">Add to favorites</string>
+  <string name="unicode_remove_favorite">Remove from favorites</string>
+  <string name="unicode_favorites_empty">Long press a character and tap the star to add it to Favorites.</string>
   <string name="unicode_unavailable">Unicode blocks unavailable</string>
   <string name="unicode_previous_page">Previous page</string>
   <string name="unicode_next_page">Next page</string>

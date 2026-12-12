@@ -84,6 +84,76 @@ public class UnicodeKeyboardViewTest implements UnicodeKeyboardView.Listener
     assertNotNull(key("U+100000"));
   }
 
+  @Test public void favoritesSpanThePickerAboveBasicLatinAndExplainHowToAddKeys()
+  {
+    tap(text(keyboard, "Basic Latin"));
+    View favorites = text(keyboard, "Favorites");
+    assertNotNull(favorites);
+    assertEquals(keyboard.getWidth(), favorites.getWidth());
+    assertTrue(boundsInKeyboard(favorites).bottom <= boundsInKeyboard(picker()).top);
+    tap(favorites);
+    assertEquals(0, codeKeyCount(keyboard));
+    assertNotNull(containingText(keyboard, "Long press"));
+    assertFalse(control("Next page").isEnabled());
+    tap(control("Next block"));
+    assertNotNull(key("U+0000"));
+  }
+
+  @Test public void popupStarPersistsSupplementaryCharacterSeparatelyFromSettings()
+  {
+    chooseBlock("Basic Latin", "Emoticons");
+    android.content.SharedPreferences settings = DirectBootAwarePreferences.get_protected_prefs(host.get());
+    java.util.Map<String, ?> before = settings.getAll();
+    TextView star = popupStar("U+1F600", "Add to favorites");
+    assertEquals("\u2606", star.getText().toString());
+    assertEquals(0xFFFFFFFF, star.getCurrentTextColor());
+    assertTrue(star.performClick());
+    assertEquals("\u2605", star.getText().toString());
+    assertEquals(0xFFFFD700, star.getCurrentTextColor());
+    assertEquals(before, settings.getAll());
+    assertTrue(inserted.isEmpty());
+
+    keyboard = new UnicodeKeyboardView(keyboard.getContext(), new View(host.get()), this);
+    host.get().setContentView(keyboard);
+    layout();
+    tap(text(keyboard, "Basic Latin"));
+    tap(text(keyboard, "Favorites"));
+    tap(key("U+1F600"));
+    assertEquals(Collections.singletonList("\uD83D\uDE00"), inserted);
+    assertTrue(popupStar("U+1F600", "Remove from favorites").performClick());
+    assertEquals(0, codeKeyCount(keyboard));
+    assertNotNull(containingText(keyboard, "Long press"));
+  }
+
+  @Test public void removingOnlyFavoriteOnSecondPageReturnsToFirstPage()
+  {
+    for (int i = 0; i < 27; i++)
+    {
+      if (i == 26)
+        tap(control("Next page"));
+      assertTrue(popupStar(UnicodeData.notation(i), "Add to favorites").performClick());
+      keyboard.closeOverlays();
+    }
+    tap(text(keyboard, "Basic Latin"));
+    tap(text(keyboard, "Favorites"));
+    assertEquals(26, codeKeyCount(keyboard));
+    tap(control("Next page"));
+    assertEquals(1, codeKeyCount(keyboard));
+    assertTrue(popupStar("U+001A", "Remove from favorites").performClick());
+    assertEquals(26, codeKeyCount(keyboard));
+    assertFalse(control("Previous page").isEnabled());
+    assertFalse(control("Next page").isEnabled());
+  }
+
+  private TextView popupStar(String code, String description)
+  {
+    gesture(key(code), true);
+    PopupWindow popup = shadowOf(RuntimeEnvironment.getApplication()).getLatestPopupWindow();
+    View star = find(popup.getContentView(), v -> hasDescription(v, description));
+    assertNotNull(description, star);
+    return (TextView)star;
+  }
+
   @Test public void keysKeepTheirTenColumnGeometryOnAnIncompletePage()
   {
     assertEquals(26, codeKeyCount(keyboard));
