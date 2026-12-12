@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+  <application android:icon="@mipmap/ic_launcher_debug" tools:replace="android:icon">
+    <service android:name="juloo.keyboard2.Keyboard2" android:icon="@mipmap/ic_launcher_debug"/>
+    <activity android:name="juloo.keyboard2.LauncherActivity"
+        android:icon="@mipmap/ic_launcher_debug" tools:replace="android:icon"/>
+    <activity android:name="juloo.keyboard2.SettingsActivity"
+        android:icon="@mipmap/ic_launcher_debug" tools:replace="android:icon"/>
+    <activity android:name="juloo.keyboard2.dict.DictionariesActivity"
+        android:icon="@mipmap/ic_launcher_debug" tools:replace="android:icon"/>
+  </application>
+</manifest>
