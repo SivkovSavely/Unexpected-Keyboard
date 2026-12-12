@@ -167,8 +167,7 @@ public class Keyboard2 extends InputMethodService
         backspace.withShift(bottom.keysWidth - shift.width - backspace.width)));
     _unicode_bottom_row.setKeyboard(KeyboardData.UNICODE_LAYOUT.with_rows(
         Arrays.asList(actions, bottom)), false);
-    int candidatesHeight = should_show_candidates() ? (int)CandidatesView.row_height(_config) : 0;
-    _unicode_keyboard_view.refreshAppearance(_config, modified.keysHeight, candidatesHeight);
+    _unicode_keyboard_view.refreshAppearance(_config, modified.keysHeight);
     return _unicode_keyboard_view;
   }
 

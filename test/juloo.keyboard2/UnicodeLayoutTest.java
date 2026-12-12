@@ -106,20 +106,38 @@ public class UnicodeLayoutTest
     assertEquals(127, ((RippleDrawable)key.getBackground()).getDrawable(0).getAlpha());
   }
 
-  @Test public void switchingPreservesHeightWithOrWithoutSuggestionsAndNumberRow()
+  @Test public void unicodeReplacesNumberRowButNeverReservesTheSuggestionStrip()
   {
+    Config.globalPrefs().edit().putString("number_row", "symbols")
+        .putBoolean("suggestions", true).apply();
     startEditor(InputType.TYPE_CLASS_TEXT);
-    assertSameHeightAfterSwitching();
-    Config.globalPrefs().edit().putBoolean("suggestions", false)
-        .putString("number_row", "symbols").putInt("keyboard_height", 45).apply();
-    assertSameHeightAfterSwitching();
+    int height = checkSwitch(true, true);
+    assertEquals(height, checkSwitch(true, true));
+    startEditor(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+    assertEquals(height, checkSwitch(false, true));
+    Config.globalPrefs().edit().putBoolean("suggestions", false).apply();
+    startEditor(InputType.TYPE_CLASS_TEXT);
+    assertEquals(height, checkSwitch(false, true));
+    Config.globalPrefs().edit().putInt("keyboard_height", 45).apply();
+    assertTrue(checkSwitch(false, true) > height);
+  }
+
+  @Test public void compactSelectorFitsWithoutANumberRow()
+  {
+    Config.globalPrefs().edit().putString("number_row", "no_number_row").apply();
+    startEditor(InputType.TYPE_CLASS_TEXT);
+    int height = checkSwitch(true, false);
+    Config.globalPrefs().edit().putBoolean("suggestions", false).apply();
+    assertEquals(height, checkSwitch(false, false));
   }
 
   @Test @org.robolectric.annotation.Config(qualifiers = "en-w640dp-h360dp-land")
   public void switchingPreservesLandscapeHeight()
   {
+    Config.globalPrefs().edit().putString("number_row", "no_symbols")
+        .putString("split_layout", "never").apply();
     startEditor(InputType.TYPE_CLASS_TEXT);
-    assertSameHeightAfterSwitching();
+    checkSwitch(true, true);
   }
 
   @Test public void spaceBarTypesALiteralSpaceWithoutChangingThePage()
@@ -130,6 +148,26 @@ public class UnicodeLayoutTest
     touchBottomKey(.50f, 0, 0);
     assertEquals(" ", ime.connection.getEditable().toString());
     assertNotNull(find(ime.input, "U+001A,"));
+  }
+
+  @Test public void pageOverlayLeavesNativeBackspaceAndSpaceTouchable()
+  {
+    Config.globalPrefs().edit().putString("number_row", "symbols").apply();
+    startEditor(InputType.TYPE_CLASS_TEXT);
+    ime.incrTextLayout(1);
+    View footer = layoutFooter();
+    android.graphics.Rect bounds = new android.graphics.Rect(0, 0, footer.getWidth(), footer.getHeight());
+    ((ViewGroup)ime.input).offsetDescendantRectToMyCoords(footer, bounds);
+    long time = SystemClock.uptimeMillis();
+    float x = bounds.left + bounds.width() * .925f;
+    float y = bounds.top + bounds.height() * .25f;
+    touch(ime.input, time, MotionEvent.ACTION_DOWN, x, y);
+    touch(ime.input, time, MotionEvent.ACTION_UP, x, y);
+    assertEquals(1, downs(KeyEvent.KEYCODE_DEL));
+    y = bounds.top + bounds.height() * .75f;
+    touch(ime.input, time, MotionEvent.ACTION_DOWN, bounds.centerX(), y);
+    touch(ime.input, time, MotionEvent.ACTION_UP, bounds.centerX(), y);
+    assertEquals(" ", ime.connection.getEditable().toString());
   }
 
   @Test public void unicodeDisplaysTheSameFiveBottomKeysAndSwipeBindings()
@@ -411,20 +449,49 @@ public class UnicodeLayoutTest
     return null;
   }
 
-  private void assertSameHeightAfterSwitching()
+  private int checkSwitch(boolean stripVisible, boolean numberRow)
   {
-    assertNotNull(ime.input.findViewById(R.id.keyboard_view));
     int textHeight = measureHeight(ime.input);
+    View ordinary = ime.input.findViewById(R.id.keyboard_view);
+    View strip = ime.input.findViewById(R.id.candidates_view);
+    assertEquals(stripVisible ? View.VISIBLE : View.GONE, strip.getVisibility());
+    int stripHeight = stripVisible ? strip.getMeasuredHeight() : 0;
+    assertEquals(stripVisible, stripHeight > 0);
+    int keysHeight = ordinary.getMeasuredHeight();
+    assertEquals(textHeight - stripHeight, keysHeight);
+    KeyboardData data = ReflectionHelpers.getField(ordinary, "_keyboard");
+    Theme.Computed theme = ReflectionHelpers.getField(ordinary, "_tc");
     ime.incrTextLayout(1);
     assertTrue(ime.input instanceof UnicodeKeyboardView);
-    assertEquals(textHeight, measureHeight(ime.input));
+    View footer = layoutFooter();
+    assertEquals(keysHeight, ime.input.getHeight());
+    assertEquals(ordinary.getMeasuredWidth(), footer.getWidth());
+    assertNull(ime.input.findViewById(R.id.candidates_view));
+    View selector = (View)find(ime.input, "Next block").getParent();
+    View first = (View)find(ime.input, "U+0000,").getParent();
+    View second = (View)find(ime.input, "U+000A,").getParent();
+    View third = (View)find(ime.input, "U+0014,").getParent();
+    assertEquals((int)Config.globalConfig().marginTop, selector.getTop());
+    assertTrue(selector.getHeight() > 0 && selector.getHeight() < first.getHeight());
+    assertEquals(first.getHeight(), second.getHeight(), 1);
+    assertEquals(first.getHeight(), third.getHeight(), 1);
+    assertEquals(third.getHeight() * 1.95f, footer.getHeight(), 1);
+    if (numberRow)
+    {
+      assertEquals(data.rows.get(0).height * theme.row_height, selector.getHeight(), 1);
+      assertEquals(theme.row_height, first.getHeight(), 1);
+      assertEquals(theme.row_height * 1.95f, footer.getHeight(), 1);
+    }
     ime.incrTextLayout(-1);
+    assertEquals(textHeight, measureHeight(ime.input));
+    return keysHeight;
   }
 
   private static int measureHeight(View view)
   {
-    view.measure(View.MeasureSpec.makeMeasureSpec(360, View.MeasureSpec.EXACTLY),
-        View.MeasureSpec.makeMeasureSpec(640, View.MeasureSpec.AT_MOST));
+    android.util.DisplayMetrics display = view.getResources().getDisplayMetrics();
+    view.measure(View.MeasureSpec.makeMeasureSpec(display.widthPixels, View.MeasureSpec.EXACTLY),
+        View.MeasureSpec.makeMeasureSpec(display.heightPixels, View.MeasureSpec.AT_MOST));
     return view.getMeasuredHeight();
   }
 

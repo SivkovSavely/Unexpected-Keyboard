@@ -36,6 +36,8 @@ public final class UnicodeKeyboardView extends LinearLayout
   }
 
   private static final int COLUMNS = 10;
+  private static final float FOOTER_UNITS = 1f + .95f;
+  private static final float BODY_UNITS = 2f + FOOTER_UNITS;
   private static final int FAVORITES = -1;
   private static final int PAGE_SIZE = 3 * COLUMNS - 4;
   private static final String[] C0_LABELS = {
@@ -64,7 +66,7 @@ public final class UnicodeKeyboardView extends LinearLayout
   private final List<Button> buttons = new ArrayList<>();
   private int keyOpacity = 255, labelBrightness = 255;
   private int topMargin, bottomMargin, keyboardHeight;
-  private float rowHeight, horizontalMargin;
+  private float selectorHeight, horizontalMargin;
   private int blockIndex, page;
   private boolean shifted;
   private PopupWindow info;
@@ -93,8 +95,8 @@ public final class UnicodeKeyboardView extends LinearLayout
     colors.recycle();
     setBackgroundColor(background);
 
-    rowHeight = dp(48);
-    keyboardHeight = Math.round(rowHeight * 3.95f);
+    selectorHeight = dp(48) * .70f;
+    keyboardHeight = Math.round(dp(48) * BODY_UNITS);
     header = new LinearLayout(context);
     addView(header, new LayoutParams(LayoutParams.MATCH_PARENT, 0));
     previousBlock = button("\u25C0", R.string.unicode_previous_block, 16, actionColor,
@@ -187,14 +189,15 @@ public final class UnicodeKeyboardView extends LinearLayout
     render();
   }
 
-  void refreshAppearance(Config config, float keysHeight, int candidatesHeight)
+  void refreshAppearance(Config config, float keysHeight)
   {
-    rowHeight = Theme.Computed.row_height(config, keysHeight);
+    float rowHeight = Theme.Computed.row_height(config, keysHeight);
+    // Replace the resolved number row, or fit a compact selector inside the keys.
+    selectorHeight = rowHeight * (keysHeight > BODY_UNITS ? keysHeight - BODY_UNITS : .70f);
     horizontalMargin = config.horizontal_margin;
     topMargin = (int)config.marginTop;
     bottomMargin = (int)config.margin_bottom;
-    keyboardHeight = (int)(rowHeight * keysHeight + config.marginTop + config.margin_bottom)
-        + candidatesHeight;
+    keyboardHeight = (int)(rowHeight * keysHeight + config.marginTop + config.margin_bottom);
     getBackground().setAlpha(config.keyboardOpacity);
     if (keyOpacity != config.keyOpacity || labelBrightness != config.labelBrightness)
     {
@@ -238,16 +241,16 @@ public final class UnicodeKeyboardView extends LinearLayout
     headerParams.topMargin = (int)(topMargin * scale);
     bodyParams.bottomMargin = (int)(bottomMargin * scale);
     int usable = Math.max(0, height - headerParams.topMargin - bodyParams.bottomMargin);
-    headerParams.height = Math.min(Math.round(Math.max(0, rowHeight) * .70f * scale), usable);
+    headerParams.height = Math.min(Math.round(Math.max(0, selectorHeight) * scale), usable);
     bodyParams.height = usable - headerParams.height;
     // US action keys occupy 1.5 units on each side, above the 0.95-unit bottom row.
     int width = MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
     int edge = Math.round(horizontalMargin + (width - 2 * horizontalMargin) * .15f);
-    float unit = Math.min(Math.max(0, rowHeight) * scale, bodyParams.height / 3.95f);
-    int footerHeight = Math.round(unit * 1.95f);
+    float unit = bodyParams.height / BODY_UNITS;
+    int footerHeight = Math.round(unit * FOOTER_UNITS);
     footer.getLayoutParams().height = footerHeight;
     FrameLayout.LayoutParams pageParams = (FrameLayout.LayoutParams)pageRow.getLayoutParams();
-    pageParams.height = Math.round(footerHeight / 1.95f);
+    pageParams.height = Math.round(footerHeight / FOOTER_UNITS);
     pageParams.leftMargin = pageParams.rightMargin = edge;
     super.onMeasure(widthSpec, heightSpec);
   }
