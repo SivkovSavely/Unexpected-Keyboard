@@ -488,7 +488,7 @@ public class Keyboard2View extends View
       canvas.drawRoundRect(left + inset, popup.top + inset, left + popup.cellWidth - inset,
           bottom - inset, 2 * inset, 2 * inset, _hold_popup_paint);
       String label = control ? popup.pageLabel() : value.displayLabel();
-      boolean keyFont = value != null && value.hasFlagsAny(KeyValue.FLAG_KEY_FONT);
+      boolean keyFont = value != null && value.usesKeyFont();
       float size = Math.min(control ? _subLabelSize : scaleTextSize(value, true), popup.height * 0.65f);
       Paint p = _tc.key.label_paint(keyFont, selected ? _theme.activatedColor : _theme.labelColor, size);
       float textWidth = p.measureText(label);
@@ -563,13 +563,14 @@ public class Keyboard2View extends View
     int color = labelColor(kv, isKeyDown, false);
     String label = _keyboard.spacebar_label(kv, _text_layout);
     Paint p;
-    if (label == null)
+    if (label == null && !kv.hasDisplay())
     {
       label = kv.displayLabel();
-      p = tc.label_paint(kv.hasFlagsAny(KeyValue.FLAG_KEY_FONT), color, textSize);
+      p = tc.label_paint(kv.usesKeyFont(), color, textSize);
     }
     else
     {
+      if (label == null) label = kv.displayLabel();
       p = tc.label_paint(false, color, textSize);
       // Keep room for side swipes without shrinking long names to illegibility.
       float side = (key.keys[5] != null || key.keys[6] != null) ? _subLabelSize : 0f;
@@ -595,7 +596,7 @@ public class Keyboard2View extends View
     if (kv == null)
       return;
     float textSize = scaleTextSize(kv, false);
-    Paint p = tc.sublabel_paint(kv.hasFlagsAny(KeyValue.FLAG_KEY_FONT), labelColor(kv, isKeyDown, true), textSize, a);
+    Paint p = tc.sublabel_paint(kv.usesKeyFont(), labelColor(kv, isKeyDown, true), textSize, a);
     float subPadding = _config.keyPadding;
     if (v == Vertical.CENTER)
       y += (keyH - p.ascent() - p.descent()) / 2f;
@@ -606,9 +607,12 @@ public class Keyboard2View extends View
     else
       x += (a == Paint.Align.LEFT) ? subPadding : keyW - subPadding;
     String label = kv.displayLabel();
+    if (kv.hasDisplay() && p.measureText(label) > keyW / 2f)
+      label = android.text.TextUtils.ellipsize(label, new android.text.TextPaint(p),
+          Math.max(0, keyW / 2f), android.text.TextUtils.TruncateAt.END).toString();
     int label_len = label.length();
     // Limit the label of string keys to 3 characters
-    if (label_len > 3 && kv.getKind() == KeyValue.Kind.String)
+    if (label_len > 3 && !kv.hasDisplay() && kv.getKind() == KeyValue.Kind.String)
       label_len = 3;
     canvas.drawText(label, 0, label_len, x, y, p);
   }

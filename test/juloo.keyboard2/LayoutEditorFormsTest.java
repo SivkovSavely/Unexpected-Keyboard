@@ -24,7 +24,7 @@ public class LayoutEditorFormsTest
 
   @Before public void open()
   {
-    Intent intent = new Intent().putExtra("xml", "<keyboard><row><key c='x' nw='loc y'/></row></keyboard>");
+    Intent intent = new Intent().putExtra("xml", "<keyboard><row><key c='x' nw='loc y' n='Long:enter'/></row></keyboard>");
     editor = Robolectric.buildActivity(LayoutEditorActivity.class, intent).setup().get();
   }
 
@@ -52,7 +52,11 @@ public class LayoutEditorFormsTest
     throw new AssertionError(text);
   }
 
-  private EditText field(String label) { return editor.findViewById(named(label).getLabelFor()); }
+  private EditText field(String label)
+  {
+    TextView view = named(label);
+    return view instanceof EditText ? (EditText)view : editor.findViewById(view.getLabelFor());
+  }
 
   @Test public void addKeyKeepsTheSameFieldReadyForTyping()
   {
@@ -108,6 +112,36 @@ public class LayoutEditorFormsTest
     assertEquals('\u0301', KeyValue.getKeyByName("\u0301").getChar());
   }
 
+  @Test public void displayOverridesNeverBecomeTypedText()
+  {
+    KeyboardData layout = KeyboardData.load_string("<keyboard name='IPA'><row>"
+        + "<key c='space' display0='Pause' n='ts' display7='t:s' nw='ᶭ' display1='◌ᶭ'/>"
+        + "</row></keyboard>");
+    KeyValue[] keys = layout.rows.get(0).keys.get(0).keys;
+    assertNull(layout.spacebar_label(keys[0], true));
+    assertEquals("Pause", keys[0].displayLabel());
+    assertEquals(KeyValue.getKeyByName("space"), keys[0]);
+    assertEquals("t:s", keys[7].displayLabel());
+    assertEquals("ts", keys[7].getString());
+    assertEquals("◌ᶭ", keys[1].displayLabel());
+    assertEquals('ᶭ', keys[1].getChar());
+    assertEquals("◌ᶭ", keys[1].withChar('A').displayLabel());
+    assertEquals("◌ᶭ", keys[1].withKeyevent(29).displayLabel());
+  }
+
+  @Test public void existingLabelCanBeChangedAndRemovedWithoutChangingTheAction()
+  {
+    assertEquals("enter", field("Swipe up").getText().toString());
+    EditText display = field("Display (optional): Swipe up");
+    assertEquals("Long", display.getText().toString());
+    display.setText("Return");
+    assertEquals("enter", field("Swipe up").getText().toString());
+    display.setText("");
+    named("XML").performClick();
+    for (TextView v : views()) if (v instanceof EditText && v.getText().toString().contains("n=\"enter\"")) return;
+    fail("Expected unlabeled Enter");
+  }
+
   @Test public void ipaCircleOnlyChangesTheLegend()
   {
     EditText input = field("Center (tap)");
@@ -115,9 +149,8 @@ public class LayoutEditorFormsTest
     named("Special keys: Center (tap)").performClick();
     ListView list = ShadowAlertDialog.getLatestAlertDialog().getListView();
     list.performItemClick(null, 0, 0);
-    KeyValue key = KeyValue.getKeyByName(input.getText().toString());
-    assertEquals("◌ᶭ", key.getString());
-    assertEquals('ᶭ', key.getChar());
+    assertEquals("ᶭ", input.getText().toString());
+    assertEquals("◌ᶭ", field("Display (optional): Center (tap)").getText().toString());
     assertTrue(java.util.Arrays.asList(LayoutEditorKeys.NAMES).containsAll(java.util.Arrays.asList("\\n", "\\t")));
     assertEquals("◌\u0301", KeyValue.getKeyByName("\u0301:enter").displayLabel());
     for (String name : LayoutEditorKeys.NAMES) assertNotNull(name, KeyValue.getSpecialKeyByName(name));

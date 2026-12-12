@@ -246,7 +246,7 @@ final class LayoutEditorPreview extends View implements Pointers.IPointerEventHa
   {
     if (label.isEmpty() || size <= 0 || width <= 0)
       return;
-    paint.setTypeface(key != null && key.hasFlagsAny(KeyValue.FLAG_KEY_FONT) ? keyFont : Typeface.DEFAULT);
+    paint.setTypeface(key != null && key.usesKeyFont() ? keyFont : Typeface.DEFAULT);
     paint.setTextAlign(Paint.Align.CENTER);
     paint.setTextSize(size);
     paint.setColor(color);

@@ -238,7 +238,8 @@ public final class KeyModifier
       case String:
         String ks = k.getString();
         String s = Utils.capitalize_string(ks);
-        return s.equals(ks) ? k : KeyValue.makeStringKey(s, k.getFlags());
+        return s.equals(ks) ? k : KeyValue.makeStringKey(s, k.getFlags())
+            .withDisplay(k.hasDisplay() ? k.displayLabel() : null);
       default: return k;
     }
   }

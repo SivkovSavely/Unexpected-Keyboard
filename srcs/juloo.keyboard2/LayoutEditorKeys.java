@@ -36,7 +36,7 @@ final class LayoutEditorKeys
       "f11_placeholder f12_placeholder shindot_placeholder sindot_placeholder ole_placeholder meteg_placeholder"
       ).split(" ");
 
-  static void show(LayoutEditorActivity activity, EditText input)
+  static void show(LayoutEditorActivity activity, EditText input, EditText legend)
   {
     List<String> labels = new ArrayList<>();
     for (String name : NAMES)
@@ -45,25 +45,17 @@ final class LayoutEditorKeys
       labels.add(name.equals("capslock") ? "Caps Lock" : Character.toUpperCase(label.charAt(0)) + label.substring(1));
     }
     String value = input.getText().toString();
-    String toggle = circle(value);
-    if (toggle != null)
-      labels.add(0, activity.getString(value.startsWith("◌") ? R.string.layout_editor_no_circle : R.string.layout_editor_circle));
+    boolean remove = legend.getText().toString().equals("◌" + value);
+    boolean toggle = remove || (legend.length() == 0 && value.codePointCount(0, value.length()) == 1
+        && Character.isLetter(value.codePointAt(0)));
+    if (toggle)
+      labels.add(0, activity.getString(remove ? R.string.layout_editor_no_circle : R.string.layout_editor_circle));
     new AlertDialog.Builder(activity).setTitle(R.string.layout_editor_special)
         .setItems(labels.toArray(new String[0]), (dialog, i) -> {
-          input.setText(toggle == null ? NAMES[i] : i == 0 ? toggle : NAMES[i - 1]);
+          if (toggle && i == 0) { legend.setText(remove ? "" : "◌" + value); return; }
+          input.setText(NAMES[toggle ? i - 1 : i]);
           input.setSelection(input.length());
         }).setNegativeButton(android.R.string.cancel, null).show();
   }
 
-  // Use the existing symbol:action syntax, so the circle never enters the payload.
-  private static String circle(String value)
-  {
-    if (value.startsWith("◌") && value.contains(":"))
-    {
-      String raw = value.substring(value.indexOf(':') + 1);
-      if (value.equals("◌" + raw + ":" + raw)) return raw;
-    }
-    if (value.length() != 1 || !Character.isLetter(value.charAt(0))) return null;
-    return "◌" + value + ":" + value;
-  }
 }

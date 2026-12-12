@@ -2,7 +2,11 @@
 
 In the visual editor, use **…** beside a gesture to choose a special key. **Add key** keeps the same field focused on the new key. Swipe fields start at up and run counterclockwise.
 
-Isolated combining marks automatically display on a dotted circle. For a modifier letter such as `ᶭ`, enter the letter and choose **… > Show dotted circle (display only)**. This writes `◌ᶭ:ᶭ` using the existing label syntax. Only `ᶭ` is typed. For a dead key that modifies the next letter instead, choose an accent action such as `accent_aigu`.
+Enter the action first and optionally set **Display** below it. For example, `<key c="ᶭ" display0="◌ᶭ"/>` types only `ᶭ`. `display0` through `display8` follow the `key0` through `key8` numbering. Circle and hold actions use `anticircle_display` and `value_display`. Simple legacy `label:action` values open as two fields. Advanced macros retain their original syntax.
+
+Isolated combining marks automatically display on a dotted circle. For a modifier letter such as `ᶭ`, enter the letter and choose **… > Show dotted circle (display only)**. For a dead key that modifies the next letter instead, choose an accent action such as `accent_aigu`.
+
+In **Visual > Edit > Keyboard**, check **Disable automatic capitalization for this layout** (`<keyboard autocapitalisation="false">`) to keep manual Shift without automatic capitalization. Otherwise the global setting applies.
 
 In Settings (swipe the gear icon), tap _Add an alternate layout_, then pick _Custom layout_ to start from a US QWERTY template. Tap an existing custom layout to edit it. To start from any named built-in layout or another custom layout, use _Clone a layout_ in Settings. Saving a clone adds a separate layout without changing the original.
 

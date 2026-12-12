@@ -203,41 +203,57 @@ final class LayoutEditorForms
 
   private void slot(Element selected, int slot)
   {
-    String attr = LayoutEditorDraft.slotAttribute(selected, slot);
+    binding(selected, LayoutEditorDraft.slotAttribute(selected, slot), DIRECTIONS[slot], slot);
+  }
+
+  private void binding(Element selected, String attr, int label, int slot)
+  {
+    String displayAttr = slot >= 0 ? "display" + slot : attr + "_display";
     String value = selected.getAttribute(attr);
-    LinearLayout line = new LinearLayout(activity);
-    host.addView(line);
+    String display = selected.getAttribute(displayAttr);
+    LinearLayout line = actions();
     LinearLayout entry = activity.column();
     line.addView(entry, new LinearLayout.LayoutParams(0, -2, 1));
     CheckBox localized = new CheckBox(activity);
     localized.setText(R.string.layout_editor_loc);
-    localized.setContentDescription(activity.getString(R.string.layout_editor_loc_for, text(DIRECTIONS[slot])));
-    localized.setChecked(value.startsWith("loc "));
-    EditText input = field(entry, DIRECTIONS[slot], localized.isChecked() ? value.substring(4) : value,
-        s -> setAttribute(selected, attr, s.isEmpty() || !localized.isChecked() ? s : "loc " + s));
-    localized.setOnCheckedChangeListener((v, on) -> {
-      String s = input.getText().toString();
-      if (!s.isEmpty())
-        setAttribute(selected, attr, on ? "loc " + s : s);
-    });
-    picker(line, input, DIRECTIONS[slot]);
-    line.addView(localized);
+    localized.setContentDescription(activity.getString(R.string.layout_editor_loc_for, text(label)));
+    localized.setChecked(slot >= 0 && value.startsWith("loc "));
+    if (localized.isChecked()) value = value.substring(4);
+    // Split simple legacy labels, but keep macros and quoted actions intact.
+    int colon = value.indexOf(':');
+    if (display.isEmpty() && colon > 0 && value.substring(colon + 1).matches("[^,:\\\\']+"))
+    {
+      display = value.substring(0, colon);
+      value = value.substring(colon + 1);
+    }
+    EditText input = field(entry, label, value, null);
+    EditText legend = field(host, R.string.layout_editor_display, display, null);
+    legend.setTag(-label);
+    legend.setContentDescription(activity.getString(R.string.layout_editor_display_for, text(label)));
+    LayoutEditorActivity.TextChanged update = ignored -> {
+      String action = input.getText().toString();
+      if (legend.length() == 0) selected.removeAttribute(displayAttr);
+      else selected.setAttribute(displayAttr, legend.getText().toString());
+      setAttribute(selected, attr, action.isEmpty() || !localized.isChecked() ? action : "loc " + action);
+    };
+    input.addTextChangedListener(LayoutEditorActivity.watch(update));
+    legend.addTextChangedListener(LayoutEditorActivity.watch(update));
+    localized.setOnCheckedChangeListener((v, on) -> update.set(""));
+    picker(line, input, legend, label);
+    if (slot >= 0) line.addView(localized);
   }
 
   private void keyAttribute(Element e, String attr, int label)
   {
-    LinearLayout line = actions();
-    LinearLayout entry = activity.column();
-    line.addView(entry, new LinearLayout.LayoutParams(0, -2, 1));
-    picker(line, field(entry, label, e.getAttribute(attr), s -> setAttribute(e, attr, s)), label);
+    binding(e, attr, label, -1);
   }
 
-  private void picker(LinearLayout line, EditText input, int label)
+  private void picker(LinearLayout line, EditText input, EditText legend, int label)
   {
     Button button = new Button(activity);
     button.setText("…");
     button.setContentDescription(activity.getString(R.string.layout_editor_special_for, text(label)));
-    button.setOnClickListener(v -> LayoutEditorKeys.show(activity, input));
+    button.setOnClickListener(v -> LayoutEditorKeys.show(activity, input, legend));
     line.setGravity(android.view.Gravity.CENTER_VERTICAL);
     line.addView(button, new LinearLayout.LayoutParams(activity.dp(48), activity.dp(48)));
   }
@@ -384,7 +400,7 @@ final class LayoutEditorForms
     input.setMinLines(1);
     input.setMaxLines(3);
     input.setText(value);
-    input.addTextChangedListener(LayoutEditorActivity.watch(change));
+    if (change != null) input.addTextChangedListener(LayoutEditorActivity.watch(change));
     parent.addView(input, new LinearLayout.LayoutParams(-1, -2));
     return input;
   }

@@ -331,7 +331,7 @@ public final class KeyboardData
 
   String spacebar_label(KeyValue modified, boolean text_layout)
   {
-    if (!text_layout || name == null || modified == null
+    if (!text_layout || name == null || modified == null || modified.hasDisplay()
         || modified.getKind() != KeyValue.Kind.Editing
         || modified.getEditing() != KeyValue.Editing.SPACE_BAR)
       return null;
@@ -506,7 +506,7 @@ public final class KeyboardData
         flags |= F_LOC;
         key_val = name_loc;
       }
-      ks[index] = KeyValue.getKeyByName(key_val);
+      ks[index] = KeyValue.getKeyByName(key_val).withDisplay(parser.getAttributeValue(null, "display" + index));
       return (flags << index);
     }
 
@@ -515,7 +515,7 @@ public final class KeyboardData
       String name = parser.getAttributeValue(null, attr_name);
       if (name == null)
         return null;
-      return KeyValue.getKeyByName(name);
+      return KeyValue.getKeyByName(name).withDisplay(parser.getAttributeValue(null, attr_name + "_display"));
     }
 
     static String stripPrefix(String s, String prefix)
@@ -550,11 +550,12 @@ public final class KeyboardData
         String value = parser.getAttributeValue(null, "value");
         if (value == null || value.isEmpty())
           throw error(parser, "<hold> requires a nonempty 'value' attribute");
+        String display = parser.getAttributeValue(null, "value_display");
         if (parser.nextTag() != XmlPullParser.END_TAG)
           throw error(parser, "<hold> cannot have children");
         if (hold == null)
           hold = new ArrayList<KeyValue>();
-        hold.add(KeyValue.getKeyByName(value));
+        hold.add(KeyValue.getKeyByName(value).withDisplay(display));
       }
       return new Key(ks, anticircle, keysflags, width, shift, indication, role,
           hold == null ? Collections.emptyList() : Collections.unmodifiableList(hold));
@@ -805,8 +806,8 @@ public final class KeyboardData
   private static void parse_modmap_mapping(XmlPullParser parser, Modmap mm,
       Modmap.M m) throws Exception
   {
-    KeyValue a = KeyValue.getKeyByName(parser.getAttributeValue(null, "a"));
-    KeyValue b = KeyValue.getKeyByName(parser.getAttributeValue(null, "b"));
+    KeyValue a = KeyValue.getKeyByName(parser.getAttributeValue(null, "a")).withDisplay(parser.getAttributeValue(null, "a_display"));
+    KeyValue b = KeyValue.getKeyByName(parser.getAttributeValue(null, "b")).withDisplay(parser.getAttributeValue(null, "b_display"));
     while (parser.next() != XmlPullParser.END_TAG)
       continue;
     mm.add(m, a, b);

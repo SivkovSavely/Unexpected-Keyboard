@@ -147,6 +147,7 @@ public final class KeyValue implements Comparable<KeyValue>
 
   /** [_payload.toString()] is the symbol that is rendered on the keyboard. */
   private final Comparable _payload;
+  private final String _display;
 
   /** This field encodes three things: Kind (KIND_BITS), flags (FLAGS_BITS) and
       value (VALUE_BITS).
@@ -206,7 +207,7 @@ public final class KeyValue implements Comparable<KeyValue>
   /** Supply a base for isolated marks only when drawing, never when typing. */
   String displayLabel()
   {
-    String label = getString();
+    String label = _display == null ? getString() : _display;
     if (label.isEmpty()) return label;
     for (int i = 0; i < label.length(); )
     {
@@ -295,19 +296,28 @@ public final class KeyValue implements Comparable<KeyValue>
   /* Update the char and the symbol. */
   public KeyValue withChar(char c)
   {
-    return new KeyValue(String.valueOf(c), Kind.Char, c,
-        getFlags() & ~(FLAG_KEY_FONT | FLAG_SMALLER_FONT));
+    return new KeyValue(String.valueOf(c), Kind.Char.ordinal() << KIND_OFFSET, c,
+        getFlags() & ~(FLAG_KEY_FONT | FLAG_SMALLER_FONT), _display);
   }
 
   public KeyValue withKeyevent(int code)
   {
-    return new KeyValue(getString(), Kind.Keyevent, code, getFlags());
+    return new KeyValue(getString(), Kind.Keyevent.ordinal() << KIND_OFFSET, code, getFlags(), _display);
   }
 
   public KeyValue withFlags(int f)
   {
-    return new KeyValue(_payload, _code, _code, f);
+    return new KeyValue(_payload, _code, _code, f, _display);
   }
+
+  KeyValue withDisplay(String label)
+  {
+    return label == null || label.isEmpty() ? this :
+        new KeyValue(_payload, _code, _code, getFlags(), label);
+  }
+
+  boolean usesKeyFont() { return _display == null && hasFlagsAny(FLAG_KEY_FONT); }
+  boolean hasDisplay() { return _display != null; }
 
   public KeyValue withSymbol(String symbol)
   {
@@ -379,6 +389,12 @@ public final class KeyValue implements Comparable<KeyValue>
 
   private KeyValue(Comparable p, int kind, int value, int flags)
   {
+    this(p, kind, value, flags, null);
+  }
+
+  private KeyValue(Comparable p, int kind, int value, int flags, String display)
+  {
+    _display = display;
     if (p == null)
       throw new NullPointerException("KeyValue payload cannot be null");
     _payload = p;

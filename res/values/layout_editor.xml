@@ -70,6 +70,8 @@
     <string name="layout_editor_loc">Locale only</string>
     <string name="layout_editor_special_for">Special keys: %1$s</string>
     <string name="layout_editor_special">Special keys</string>
+    <string name="layout_editor_display">Display (optional)</string>
+    <string name="layout_editor_display_for">Display (optional): %1$s</string>
     <string name="layout_editor_circle">Show dotted circle (display only)</string>
     <string name="layout_editor_no_circle">Remove dotted circle</string>
     <string name="layout_editor_loc_for">Locale only: %1$s</string>
