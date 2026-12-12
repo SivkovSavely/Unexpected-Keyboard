@@ -66,7 +66,8 @@ public class ClipboardRowsTest
     assertEquals(3, text.getMaxLines());
     assertEquals(TextUtils.TruncateAt.END, text.getEllipsize());
     View action = row.findViewById(actionId);
-    assertEquals(1, ((ViewGroup)action.getParent()).getChildCount());
+    assertEquals(actionId == R.id.clipboard_entry_addpin ? 2 : 1,
+        ((ViewGroup)action.getParent()).getChildCount());
     return text;
   }
 
@@ -93,6 +94,30 @@ public class ClipboardRowsTest
     row = pinned.getAdapter().getView(0, row, pinned);
     row.findViewById(R.id.clipboard_pin_text).performClick();
     assertEquals(Arrays.asList(CLIP, "newer"), pasted);
+  }
+
+  @Test public void recentDeletionRequiresConfirmationAndTargetsOnlyTheSelectedCopy()
+  {
+    pinned.add_entry(CLIP);
+    service.add_clip(CLIP);
+    View row = recent.getAdapter().getView(0, null, recent);
+    pane.addView(row);
+    View delete = row.findViewById(R.id.clipboard_pin_remove);
+    assertNotNull(delete);
+    delete.performClick();
+    ShadowAlertDialog.getLatestAlertDialog().getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+    shadowOf(Looper.getMainLooper()).idle();
+    assertEquals(1, recent.getCount());
+    delete.performClick();
+    AlertDialog dialog = ShadowAlertDialog.getLatestAlertDialog();
+    service.add_clip("middle");
+    service.add_clip(CLIP);
+    assertEquals(3, recent.getCount());
+    dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+    shadowOf(Looper.getMainLooper()).idle();
+    assertEquals(Arrays.asList(CLIP, "middle"), service.clear_expired_and_get_history());
+    assertEquals(CLIP, pinned.getItemAtPosition(0));
+    assertTrue(pasted.isEmpty());
   }
 
   @Test public void confirmationDeletesOriginalPinAfterInsertion()

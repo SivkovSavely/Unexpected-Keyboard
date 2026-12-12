@@ -104,7 +104,19 @@ public final class ClipboardHistoryService
       _listener.on_clipboard_history_change();
   }
 
-  /** This will call [on_clipboard_history_change]. */
+  /** A confirmation may outlive the row or a later copy of the same text. */
+  synchronized void dismiss(String clip)
+  {
+    for (int i = 0; i < _history.size(); i++)
+      if (_history.get(i).content == clip)
+      {
+        _history.remove(i);
+        update_history();
+        return;
+      }
+  }
+
+  /** Pinning removes all copies of the pinned text from recent history. */
   public synchronized void remove_history_entry(String clip)
   {
     for (int pos = _history.size() - 1; pos >= 0; pos--)
@@ -170,7 +182,7 @@ public final class ClipboardHistoryService
 
     public HistoryEntry(String c)
     {
-      content = c;
+      content = new String(c); // Distinct row identity for dismiss().
     }
   }
 

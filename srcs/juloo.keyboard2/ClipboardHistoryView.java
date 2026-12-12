@@ -97,6 +97,7 @@ public final class ClipboardHistoryView extends NonScrollListView
       preview.setText(clip);
       preview.setOnClickListener(view -> ClipboardHistoryService.paste(clip));
       v.findViewById(R.id.clipboard_entry_addpin).setOnClickListener(view -> pin_entry(clip));
+      ClipboardPinView.bind_delete(v, () -> _service.dismiss(clip));
       return v;
     }
   }

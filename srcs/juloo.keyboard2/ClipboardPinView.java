@@ -110,16 +110,20 @@ public final class ClipboardPinView extends NonScrollListView
       TextView preview = v.findViewById(R.id.clipboard_pin_text);
       preview.setText(clip);
       preview.setOnClickListener(view -> ClipboardHistoryService.paste(clip));
-      v.findViewById(R.id.clipboard_pin_remove).setOnClickListener(view -> {
-        AlertDialog d = new AlertDialog.Builder(getContext())
-          .setTitle(R.string.clipboard_remove_confirm)
-          .setPositiveButton(R.string.clipboard_remove_confirmed,
-              (dialog, which) -> remove_entry(clip))
-          .setNegativeButton(android.R.string.cancel, null)
-          .create();
-        Utils.show_dialog_on_ime(d, view.getWindowToken());
-      });
+      bind_delete(v, () -> remove_entry(clip));
       return v;
     }
+  }
+
+  static void bind_delete(View row, Runnable remove)
+  {
+    row.findViewById(R.id.clipboard_pin_remove).setOnClickListener(view -> {
+      AlertDialog d = new AlertDialog.Builder(view.getContext())
+        .setTitle(R.string.clipboard_remove_confirm)
+        .setPositiveButton(R.string.clipboard_remove_confirmed, (dialog, which) -> remove.run())
+        .setNegativeButton(android.R.string.cancel, null)
+        .create();
+      Utils.show_dialog_on_ime(d, view.getWindowToken());
+    });
   }
 }
