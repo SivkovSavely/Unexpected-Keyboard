@@ -2,7 +2,6 @@ package juloo.keyboard2;
 
 import android.annotation.SuppressLint;
 import android.os.Handler;
-import android.os.Looper;
 import android.view.KeyCharacterMap;
 import android.view.KeyEvent;
 import android.view.inputmethod.ExtractedText;
@@ -56,17 +55,22 @@ public final class KeyEventHandler
     _recv.getHandler().removeCallbacks(_autocap_recheck);
     InputConnection ic = _recv.getCurrentInputConnection();
     _autocap.started(_config, ic);
-    _typedword.started(_config, ic);
     _suggestions.started();
+    _typedword.started(_config, ic, suggestions_active());
     _move_cursor_force_fallback =
       _config.editor_config.should_move_cursor_force_fallback;
     _last_action = null;
+    last_replaced_word = last_replacement = replacement_after = null;
   }
 
   void finishInputView()
   {
     _recv.getHandler().removeCallbacks(_autocap_recheck);
     _autocap.finished();
+    _typedword.finished();
+    _suggestions.finished();
+    last_replaced_word = last_replacement = replacement_after = null;
+    _last_action = null;
   }
 
   private boolean can_recheck_autocap()
@@ -98,6 +102,8 @@ public final class KeyEventHandler
   /** Selection has been updated. */
   public void selection_updated(int oldSelStart, int newSelStart, int newSelEnd)
   {
+    if (newSelStart != replacement_end || newSelEnd != replacement_end)
+      last_replaced_word = null;
     _autocap.selection_updated(oldSelStart, newSelStart, newSelEnd);
     _typedword.selection_updated(oldSelStart, newSelStart, newSelEnd);
   }
@@ -173,16 +179,20 @@ public final class KeyEventHandler
     suggestion_entered(text, _config.suggestions_add_space);
   }
 
-  public void suggestion_entered(String text, boolean add_space_after)
+  private boolean suggestion_entered(String text, boolean add_space_after)
   {
-    if (add_space_after)
-      text = text + " ";
-    String old = _typedword.get();
-    int cur_rel = _typedword.cursor_relative();
-    replace_surrounding_text(old.length() + cur_rel, -cur_rel, text);
-    last_replaced_word = old;
-    last_replacement_word_len = text.length();
-    _next_last_action = LastAction.SUGGESTION_ENTERED;
+    if (text == null || text.isEmpty() || _typedword.get().isEmpty()) return false;
+    InputConnection conn = _recv.getCurrentInputConnection();
+    CurrentlyTypedWord.Snapshot live = _typedword.validated();
+    if (live == null || !_suggestions.is_current(live.word, text)) return false;
+    String replacement = add_space_after ? text + " " : text;
+    if (!replace_surrounding_text(conn, live.cursor, live.word.length(), replacement)) return false;
+    last_replaced_word = live.word;
+    last_replacement = replacement;
+    replacement_after = live.after;
+    replacement_end = live.cursor - live.word.length() + replacement.length();
+    _last_action = _next_last_action = LastAction.SUGGESTION_ENTERED;
+    return true;
   }
 
   @Override
@@ -197,10 +207,20 @@ public final class KeyEventHandler
     _suggestions.currently_typed_word(word);
   }
 
-  public void dictionary_changed()
+  public void refresh_suggestions(boolean active)
   {
-    // Refresh the suggestions immediately after dictionary changed.
-    _suggestions.currently_typed_word(_typedword.get());
+    _typedword.set_active(active && suggestions_active());
+  }
+
+  private boolean suggestions_active()
+  {
+    return _config.suggestions_enabled && _config.editor_config.should_show_candidates_view
+        && _suggestions.active();
+  }
+
+  @Override public InputConnection getCurrentInputConnection()
+  {
+    return _recv.getCurrentInputConnection();
   }
 
   /** Update [_mods] to be consistent with the [mods], sending key events if
@@ -291,7 +311,7 @@ public final class KeyEventHandler
     if (eventAction == KeyEvent.ACTION_UP)
     {
       _autocap.event_sent(eventCode, metaState);
-      _typedword.event_sent(eventCode, metaState);
+      if (!KeyEvent.isModifierKey(eventCode)) _typedword.edited(true);
     }
   }
 
@@ -301,22 +321,31 @@ public final class KeyEventHandler
     if (conn == null)
       return;
     _autocap.typed(text);
-    _typedword.typed(text);
-    conn.commitText(text, 1);
+    last_replaced_word = null;
+    if (conn.commitText(text, 1)) _typedword.committed(0, text.length());
+    else _typedword.edited(true);
   }
 
-  void replace_surrounding_text(int remove_before, int remove_after,
-      String new_text)
+  private boolean replace_surrounding_text(InputConnection conn, int cursor, int length, String text)
   {
-    InputConnection conn = _recv.getCurrentInputConnection();
-    if (conn == null)
-      return;
+    if (_move_cursor_force_fallback || conn == null || conn != _recv.getCurrentInputConnection())
+      return false;
     conn.beginBatchEdit();
-    conn.deleteSurroundingText(remove_before, remove_after);
-    conn.commitText(new_text, 1);
-    _typedword.remove_surrounding_text(remove_before, remove_after);
-    _typedword.typed(new_text);
-    conn.endBatchEdit();
+    boolean success = false;
+    try
+    {
+      // Commit over the validated selection, never delete before a fallible write.
+      if (!conn.finishComposingText() || !conn.setSelection(cursor - length, cursor)) return false;
+      success = conn.commitText(text, 1);
+      if (!success) conn.setSelection(cursor, cursor);
+      return success;
+    }
+    finally
+    {
+      conn.endBatchEdit();
+      if (success) _typedword.committed(length, text.length());
+      else _typedword.edited(true);
+    }
   }
 
   /** See {!InputConnection.performContextMenuAction}. */
@@ -326,6 +355,7 @@ public final class KeyEventHandler
     if (conn == null)
       return;
     conn.performContextMenuAction(id);
+    _typedword.edited(true);
   }
 
   @SuppressLint("InlinedApi")
@@ -422,7 +452,11 @@ public final class KeyEventHandler
           sel_start = sel_end;
       }
       if (conn.setSelection(sel_start, sel_end))
+      {
+        last_replaced_word = null;
+        _typedword.selection_updated(et.selectionStart, sel_start, sel_end);
         return; // Fallback to sending key events if [setSelection] failed
+      }
     }
     move_cursor_fallback(d);
   }
@@ -457,7 +491,11 @@ public final class KeyEventHandler
         // empty and stop selection mode.
       } while (sel_start == sel_end);
       if (conn.setSelection(sel_start, sel_end))
+      {
+        last_replaced_word = null;
+        _typedword.selection_updated(et.selectionStart, sel_start, sel_end);
         return; // Fallback to sending key events if [setSelection] failed
+      }
     }
     move_cursor_fallback(d);
   }
@@ -577,32 +615,32 @@ public final class KeyEventHandler
     final int curs = et.selectionStart;
     // Notify the receiver as Android's [onUpdateSelection] is not triggered.
     if (conn.setSelection(curs, curs))
+    {
       _recv.selection_state_changed(false);
+      _typedword.selection_updated(curs, curs, curs);
+    }
   }
 
   /** The word that was replaced by a suggestion when the last action was to
       enter a suggestion (with the space bar or the candidates view) or [null]
       otherwise. */
   String last_replaced_word = null;
-  /** Length of the text before the cursor that should be replaced by
-      backspace. */
-  int last_replacement_word_len = 0;
+  private String last_replacement;
+  private String replacement_after;
+  private int replacement_end;
 
   /** Implement autocorrect when enabled in the settings. */
   void handle_space_bar()
   {
-    if (_config.space_bar_auto_complete && _suggestions.count > 0
+    if (_config.space_bar_auto_complete
         && !_typedword.is_selection_not_empty()
-        && _typedword.cursor_relative() == 0
         && _last_action == LastAction.OTHER)
     {
+      _suggestions.awaitCompletion();
       // Don't replace the typed word if unecessary to avoid flickering
       String w = _suggestions.suggestions[0];
-      if (!w.equals(_typedword.get()))
-      {
-        suggestion_entered(w, true);
+      if (w != null && !_typedword.get().equals(w) && suggestion_entered(w, true))
         return;
-      }
     }
     send_text(" ");
   }
@@ -613,14 +651,19 @@ public final class KeyEventHandler
     if (_last_action == LastAction.SUGGESTION_ENTERED
         && last_replaced_word != null)
     {
-      replace_surrounding_text(last_replacement_word_len, 0, last_replaced_word + " ");
+      InputConnection conn = _recv.getCurrentInputConnection();
+      CurrentlyTypedWord.Snapshot live = _typedword.read(true);
+      String old = last_replaced_word;
       last_replaced_word = null;
-      _next_last_action = LastAction.SUGGESTION_UNDO;
+      if (live != null && live.cursor == replacement_end && live.before.endsWith(last_replacement)
+          && live.after.equals(replacement_after)
+          && replace_surrounding_text(conn, live.cursor, last_replacement.length(), old + " "))
+      {
+        _next_last_action = LastAction.SUGGESTION_UNDO;
+        return;
+      }
     }
-    else
-    {
-      send_key_down_up(KeyEvent.KEYCODE_DEL);
-    }
+    send_key_down_up(KeyEvent.KEYCODE_DEL);
   }
 
   public static interface IReceiver extends Suggestions.Callback

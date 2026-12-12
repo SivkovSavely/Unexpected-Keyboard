@@ -1,129 +1,131 @@
 package juloo.keyboard2.suggestions;
 
+import android.os.Handler;
+import android.os.Looper;
 import java.util.Arrays;
-import java.util.List;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import juloo.cdict.Cdict;
-import juloo.keyboard2.dict.Dictionaries;
 import juloo.keyboard2.Config;
-import juloo.keyboard2.ComposeKey;
-import juloo.keyboard2.ComposeKeyData;
 
-/** Keep track of the word being typed and provide suggestions for
-    [CandidatesView]. */
+/** Only the main thread owns the visible candidates. Workers receive a snapshot. */
 public final class Suggestions
 {
-  Callback _callback;
-  Config _config;
-  boolean _enabled;
+  private static final Executor SEARCH = Executors.newSingleThreadExecutor();
+  private final Handler main = new Handler(Looper.getMainLooper());
+  private final Callback callback;
+  private final Config config;
+  private KeyGeometry geometry;
+  private boolean started;
+  private volatile int generation;
+  private String query;
+  private Cdict dictionary;
+  private FutureTask<String[]> pending;
 
-  /** Current suggestions. The best suggestion is at index [0]. */
-  public String[] suggestions = new String[MAX_COUNT];
-  /** Number of suggestions at the beginning of the [suggestions] array that
-      are not [null]. */
-  public int count = 0;
-  public String emoji_suggestion = null;
-  /** Number of suggestions in [suggestions]. */
   public static final int MAX_COUNT = 3;
+  public final String[] suggestions = new String[MAX_COUNT];
+  public int count;
+  public String emoji_suggestion;
 
   public Suggestions(Callback c, Config conf)
   {
-    _callback = c;
-    _config = conf;
+    callback = c;
+    config = conf;
   }
 
-  public void started()
+  public void setGeometry(KeyGeometry value)
   {
-    _enabled = _config.editor_config.should_show_candidates_view;
+    geometry = value;
     clear();
+  }
+
+  public boolean active()
+  {
+    return started && geometry != null && config.current_dictionary != null
+        && config.suggestions_enabled && config.editor_config.should_show_candidates_view;
+  }
+
+  public void started() { started = true; clear(); }
+  public void finished() { started = false; clear(); }
+
+  private void clear()
+  {
+    generation++;
+    pending = null;
+    query = null;
+    dictionary = null;
+    count = 0;
+    Arrays.fill(suggestions, null);
+    emoji_suggestion = null;
+    callback.set_suggestions(this);
   }
 
   public void currently_typed_word(String word)
   {
-    if (!_enabled)
-      return;
-    if (word.length() < 2 || _config.current_dictionary == null)
-      clear();
-    else
-      query_suggestions(word);
-    _callback.set_suggestions(this);
+    clear();
+    if (!active() || word.codePointCount(0, word.length()) < 2) return;
+    int id = generation;
+    KeyGeometry keys = geometry;
+    Cdict dict = config.current_dictionary, emoji = config.emoji_dictionary;
+    dictionary = dict;
+    query = word;
+    pending = new FutureTask<>(() -> {
+      String[] words = WordSearch.find(new NativeLexicon(dict), keys, word, MAX_COUNT,
+          () -> id != generation);
+      if (id == generation)
+      {
+        String symbol = queryEmoji(emoji, word);
+        main.post(() -> {
+          if (id != generation || !active() || config.current_dictionary != dict) return;
+          pending = null;
+          publish(words);
+          emoji_suggestion = symbol;
+          callback.set_suggestions(this);
+        });
+      }
+      return words;
+    });
+    SEARCH.execute(pending);
   }
 
-  void clear()
+  private void publish(String[] words)
   {
-    count = 0;
-    for (int i = 0; i < MAX_COUNT; i++)
-      suggestions[i] = null;
-    emoji_suggestion = null;
+    count = words.length;
+    System.arraycopy(words, 0, suggestions, 0, count);
   }
 
-  int query_suggestions(String word)
+  /** Space may arrive before the main-loop delivery. Never wait indefinitely
+      for an editor action: a slow query falls back to literal Space. */
+  public void awaitCompletion()
   {
-    Cdict dict = _config.current_dictionary;
-    boolean first_char_upper = Character.isUpperCase(word.charAt(0));
-    word = apply_substitutions(word);
-    Cdict.Result r = dict.find(word);
-    int i = 0;
-    if (r.found)
-      suggestions[i++] = dict.word(r.index);
-    int[] suffixes = dict.suffixes(r, MAX_COUNT);
-    // Disable distance search for small words
-    int[] dist = (word.length() < 3 || i + 1 >= MAX_COUNT) ? NO_RESULTS :
-      dict.distance(word, 1, MAX_COUNT);
-    for (int j = 0; j < MAX_COUNT && i < MAX_COUNT; j++)
-    {
-      if (suffixes.length > j)
-        suggestions[i++] = dict.word(suffixes[j]);
-      if (dist.length > j && i < MAX_COUNT)
-        suggestions[i++] = dict.word(dist[j]);
-    }
-    if (first_char_upper)
-      capitalize_results(suggestions, i);
-    emoji_suggestion = query_emoji(word); // word with substitutions applied
-    count = i;
-    return i;
+    if (pending == null) return;
+    try { publish(pending.get(12, TimeUnit.MILLISECONDS)); }
+    catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+    catch (ExecutionException | TimeoutException e) { /* No safe correction. */ }
   }
 
-  static void capitalize_results(String[] s, int count)
+  /** Views keep the actual result object, not just its spelling. */
+  public boolean is_current(String word, String candidate)
   {
+    if (!active() || dictionary != config.current_dictionary || !word.equals(query)
+        || candidate == null) return false;
     for (int i = 0; i < count; i++)
-      s[i] = s[i].substring(0, 1).toUpperCase() + s[i].substring(1);
+      if (suggestions[i] == candidate) return true;
+    return emoji_suggestion == candidate;
   }
 
-  String query_emoji(String word)
+  private static String queryEmoji(Cdict dict, String word)
   {
-    Cdict dict = _config.emoji_dictionary;
-    // Disable emoji suggestion for short words
-    if (dict == null || word.length() < 3)
-      return null;
-    Cdict.Result r = dict.find(word);
-    if (r.found)
-      return dict.word(r.index);
-    int[] s = dict.suffixes(r, 1);
-    if (s.length > 0)
-      return dict.word(s[0]);
-    return null;
+    if (dict == null || word.length() < 3) return null;
+    Cdict.Result r = dict.find(NativeLexicon.alias(word));
+    if (r.found) return dict.word(r.index);
+    int[] suffix = dict.suffixes(r, 1);
+    return suffix.length == 0 ? null : dict.word(suffix[0]);
   }
 
-  /** Apply the same substitutions that were used when building the
-      dictionaries to find word aliases. This catches missing diacritics for
-      example. */
-  String apply_substitutions(String w)
-  {
-    StringBuilder b = new StringBuilder(w);
-    int len = w.length();
-    for (int i = 0; i < len; i++)
-    {
-      char r =
-        ComposeKey.transform_char(ComposeKeyData.substitutions, b.charAt(i));
-      if (r != 0) b.setCharAt(i, r);
-    }
-    return b.toString();
-  }
-
-  static final int[] NO_RESULTS = new int[0];
-
-  public static interface Callback
-  {
-    public void set_suggestions(Suggestions suggestions);
-  }
+  public interface Callback { void set_suggestions(Suggestions suggestions); }
 }

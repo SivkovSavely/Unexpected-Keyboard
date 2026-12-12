@@ -48,6 +48,17 @@ public class Keyboard2View extends View
   private Config _config;
 
   private float _keyWidth;
+  Runnable geometryChanged;
+
+  juloo.keyboard2.suggestions.KeyGeometry suggestionGeometry()
+  {
+    if (!_text_layout || _keyboard == null) return null;
+    float width = getResources().getDisplayMetrics().widthPixels
+        - Math.max(_config.horizontal_margin, _insets_left)
+        - Math.max(_config.horizontal_margin, _insets_right);
+    return juloo.keyboard2.suggestions.KeyGeometry.from(_keyboard, width / _keyboard.keysWidth,
+        Theme.Computed.row_height(_config, _keyboard.keysHeight));
+  }
   private float _mainLabelSize;
   private float _subLabelSize;
   private float _marginRight;
@@ -376,9 +387,11 @@ public class Keyboard2View extends View
       WindowInsets.Type.systemBars()
       | WindowInsets.Type.displayCutout();
     Insets insets = wi.getInsets(insets_types);
+    boolean changed = _insets_left != insets.left || _insets_right != insets.right;
     _insets_left = insets.left;
     _insets_right = insets.right;
     _insets_bottom = insets.bottom;
+    if (changed && geometryChanged != null) geometryChanged.run();
     return WindowInsets.CONSUMED;
   }
 

@@ -110,6 +110,7 @@ public class Keyboard2 extends InputMethodService
       if (view != _input_view)
         setInputView(view);
     }
+    refresh_suggestions();
     _keyeventhandler.recheck_autocap();
   }
 
@@ -254,7 +255,7 @@ public class Keyboard2 extends InputMethodService
     ContextCompat.registerReceiver(this, _locale_receiver,
         new IntentFilter(Intent.ACTION_LOCALE_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED);
     ClipboardHistoryService.on_startup(this, _keyeventhandler);
-    _foldStateTracker.setChangedCallback(() -> { refresh_config(); });
+    _foldStateTracker.setChangedCallback(() -> { refresh_config(); refresh_keyboard_layout(); });
   }
 
   @Override
@@ -270,6 +271,7 @@ public class Keyboard2 extends InputMethodService
   {
     _keyboard_container_view = (ViewGroup)inflate_view(R.layout.keyboard);
     _keyboard_layout_view = (Keyboard2View)_keyboard_container_view.findViewById(R.id.keyboard_view);
+    _keyboard_layout_view.geometryChanged = this::refresh_suggestions;
     _candidates_view = (CandidatesView)_keyboard_container_view.findViewById(R.id.candidates_view);
   }
 
@@ -312,6 +314,7 @@ public class Keyboard2 extends InputMethodService
     _dictionaries.set_selected(_config, dict_name);
     refresh_current_dictionary();
     refresh_candidates_view();
+    refresh_suggestions();
   }
 
   private boolean should_show_candidates()
@@ -327,9 +330,16 @@ public class Keyboard2 extends InputMethodService
     if (should_show)
     {
       _candidates_view.refresh_config(_config);
-      _keyeventhandler.dictionary_changed();
     }
     _candidates_view.setVisibility(should_show ? View.VISIBLE : View.GONE);
+  }
+
+  private void refresh_suggestions()
+  {
+    boolean active = _input_view == _keyboard_container_view && _currentSpecialLayout == null
+        && should_show_candidates() && !uses_unicode_layout() && _config.current_dictionary != null;
+    _suggestions.setGeometry(active ? _keyboard_layout_view.suggestionGeometry() : null);
+    _keyeventhandler.refresh_suggestions(active);
   }
 
   /** Might re-create the keyboard view. [refresh_keyboard_layout()] and
@@ -392,6 +402,7 @@ public class Keyboard2 extends InputMethodService
     _config.editor_config.refresh(info, getResources());
     refresh_config();
     _currentSpecialLayout = refresh_special_layout();
+    refresh_candidates_view();
     refresh_keyboard_layout();
     setInputView(main_keyboard_view());
     // Reattaching the view clears its key state, including Shift.
@@ -425,6 +436,7 @@ public class Keyboard2 extends InputMethodService
     if (parent != null && parent instanceof ViewGroup)
       ((ViewGroup)parent).removeView(v);
     super.setInputView(v);
+    refresh_suggestions();
     updateSoftInputWindowLayoutParams();
     v.requestApplyInsets();
   }
