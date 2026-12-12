@@ -126,8 +126,11 @@ public class Keyboard2View extends View
 
   public void reset()
   {
-    _mods = Pointers.Modifiers.EMPTY;
     _pointers.clear();
+    if (_mods != null && _mods.size() != 0)
+      updateFlags();
+    else
+      _mods = Pointers.Modifiers.EMPTY;
     requestLayout();
     invalidate();
   }

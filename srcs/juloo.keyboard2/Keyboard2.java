@@ -111,6 +111,7 @@ public class Keyboard2 extends InputMethodService
       if (view != _input_view)
         setInputView(view);
     }
+    _keyeventhandler.recheck_autocap();
   }
 
   private boolean uses_unicode_layout()
@@ -251,6 +252,7 @@ public class Keyboard2 extends InputMethodService
 
   @Override
   public void onDestroy() {
+    _keyeventhandler.finishInputView();
     unregisterReceiver(_locale_receiver);
     super.onDestroy();
 
@@ -369,6 +371,7 @@ public class Keyboard2 extends InputMethodService
   {
     if (_unicode_keyboard_view != null)
       _unicode_keyboard_view.closeOverlays();
+    _keyeventhandler.finishInputView();
     super.onStartInput(info, restarting);
     refresh_device_locales();
   }
@@ -376,6 +379,7 @@ public class Keyboard2 extends InputMethodService
   @Override
   public void onStartInputView(EditorInfo info, boolean restarting)
   {
+    _keyeventhandler.finishInputView();
     if (!restarting)
       _config.shouldOfferVoiceTyping = true;
     _config.editor_config.refresh(info, getResources());
@@ -494,6 +498,7 @@ public class Keyboard2 extends InputMethodService
   @Override
   public void onFinishInputView(boolean finishingInput)
   {
+    _keyeventhandler.finishInputView();
     super.onFinishInputView(finishingInput);
     _keyboard_layout_view.reset();
     if (_unicode_keyboard_view != null)
@@ -597,6 +602,7 @@ public class Keyboard2 extends InputMethodService
         case SWITCH_BACK_EMOJI:
         case SWITCH_BACK_CLIPBOARD:
           setInputView(main_keyboard_view());
+          _keyeventhandler.recheck_autocap();
           break;
 
         case CHANGE_METHOD_PICKER:
@@ -663,6 +669,11 @@ public class Keyboard2 extends InputMethodService
     public void set_shift_state(boolean state, boolean lock)
     {
       _keyboard_layout_view.set_shift_state(state, lock);
+    }
+
+    public boolean is_text_layout_active()
+    {
+      return _input_view == _keyboard_container_view && _currentSpecialLayout == null;
     }
 
     public void set_compose_pending(boolean pending)

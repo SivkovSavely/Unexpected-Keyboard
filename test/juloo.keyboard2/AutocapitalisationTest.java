@@ -31,6 +31,7 @@ public class AutocapitalisationTest
   private boolean shift;
   private boolean capsQueryAvailable = true;
   private boolean afterCursorAvailable = true;
+  private boolean initialSelectionAvailable = true;
 
   @Before public void setUp()
   {
@@ -70,6 +71,71 @@ public class AutocapitalisationTest
     assertFalse(shift);
   }
 
+  @Test public void messageThatReportsCapsLateNeedsNoBackspace()
+  {
+    capsQueryAvailable = false;
+    afterCursorAvailable = false;
+    startEditor(MESSAGE_INPUT, "", 0);
+    assertFalse(shift);
+
+    capsQueryAvailable = true;
+    shadowOf(Looper.getMainLooper()).runToEndOfTasks();
+    assertTrue(shift);
+  }
+
+  @Test public void unknownSelectionUpdateDoesNotClearInitialShift()
+  {
+    startEditor(MESSAGE_INPUT, "", 0);
+    assertTrue(shift);
+
+    autocap.selection_updated(0, -1);
+    shadowOf(Looper.getMainLooper()).runToEndOfTasks();
+    assertTrue(shift);
+  }
+
+  @Test public void pendingStartupCheckDoesNotCapitalizeSearch()
+  {
+    capsQueryAvailable = false;
+    afterCursorAvailable = false;
+    startEditor(MESSAGE_INPUT, "", 0);
+    capsQueryAvailable = true;
+    startEditor(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_FILTER, "", 0);
+    shadowOf(Looper.getMainLooper()).runToEndOfTasks();
+    assertFalse(shift);
+  }
+
+  @Test public void shiftKeyCancelsThePendingStartupCheck()
+  {
+    capsQueryAvailable = false;
+    afterCursorAvailable = false;
+    startEditor(MESSAGE_INPUT, "", 0);
+
+    capsQueryAvailable = true;
+    turnShiftOff();
+    shadowOf(Looper.getMainLooper()).runToEndOfTasks();
+    assertFalse(shift);
+  }
+
+  @Test public void cursorMoveCancelsThePendingStartupCheck()
+  {
+    capsQueryAvailable = false;
+    InputConnection ic = startEditor(MESSAGE_INPUT, "line\n", 2);
+    assertFalse(shift);
+
+    capsQueryAvailable = true;
+    ic.setSelection(5, 5);
+    assertNotEquals(0, ic.getCursorCapsMode(InputType.TYPE_TEXT_FLAG_CAP_SENTENCES));
+    autocap.selection_updated(2, 5);
+    shadowOf(Looper.getMainLooper()).runToEndOfTasks();
+    assertFalse(shift);
+  }
+
+  @Test public void reportedMoveCancelsTheRetryEvenWithUnknownInitialSelection()
+  {
+    initialSelectionAvailable = false;
+    cursorMoveCancelsThePendingStartupCheck();
+  }
+
   @Test public void textAfterCursorDoesNotProveEmptiness()
   {
     capsQueryAvailable = false;
@@ -102,6 +168,32 @@ public class AutocapitalisationTest
     prefs.edit().putBoolean("autocapitalisation", false).commit();
     config.refresh(context.getResources(), false, null);
     startEditor(MESSAGE_INPUT, "", 0);
+    assertFalse(shift);
+  }
+
+  @Test public void enterRechecksAfterTheEditorInsertsANewline()
+  {
+    InputConnection ic = startEditor(MESSAGE_INPUT, "line", 4);
+    autocap.event_sent(KeyEvent.KEYCODE_ENTER, 0);
+    ic.commitText("\n", 1);
+    shadowOf(Looper.getMainLooper()).runToEndOfTasks();
+    assertTrue(shift);
+  }
+
+  @Test public void committedNewlineEnablesShiftAsSoonAsTheCursorAdvances()
+  {
+    InputConnection ic = startEditor(MESSAGE_INPUT, "line", 4);
+    autocap.typed("\n");
+    ic.commitText("\n", 1);
+    autocap.selection_updated(4, 5);
+    assertTrue(shift);
+  }
+
+  @Test public void enterWithoutANewlineKeepsMidSentenceLowercase()
+  {
+    startEditor(MESSAGE_INPUT, "line", 4);
+    autocap.event_sent(KeyEvent.KEYCODE_ENTER, 0);
+    shadowOf(Looper.getMainLooper()).runToEndOfTasks();
     assertFalse(shift);
   }
 
@@ -167,6 +259,8 @@ public class AutocapitalisationTest
         return afterCursorAvailable ? super.getTextAfterCursor(n, flags) : null;
       }
     };
+    if (!initialSelectionAvailable)
+      info.initialSelStart = info.initialSelEnd = -1;
     config.editor_config.refresh(info, context.getResources());
     autocap.started(config, ic);
     return ic;

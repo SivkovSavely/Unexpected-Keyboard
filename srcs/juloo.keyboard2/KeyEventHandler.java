@@ -24,6 +24,9 @@ public final class KeyEventHandler
   /** State of the system modifiers. It is updated whether a modifier is down
       or up and a corresponding key event is sent. */
   Pointers.Modifiers _mods;
+  /** Actual pointer state, not the modifier snapshot temporarily used by key_up. */
+  private boolean _shortcut_active = false;
+  private boolean _compose_pending = false;
   /** Consistent with [_mods]. This is a mutable state rather than computed
       from [_mods] to ensure that the meta state is correct while up and down
       events are sent for the modifier keys. */
@@ -50,6 +53,7 @@ public final class KeyEventHandler
   /** Editing just started. */
   public void started()
   {
+    _recv.getHandler().removeCallbacks(_autocap_recheck);
     InputConnection ic = _recv.getCurrentInputConnection();
     _autocap.started(_config, ic);
     _typedword.started(_config, ic);
@@ -59,10 +63,42 @@ public final class KeyEventHandler
     _last_action = null;
   }
 
+  void finishInputView()
+  {
+    _recv.getHandler().removeCallbacks(_autocap_recheck);
+    _autocap.finished();
+  }
+
+  private boolean can_recheck_autocap()
+  {
+    return !_compose_pending && _autocap.can_recheck() && can_enable_autocap();
+  }
+
+  private boolean can_enable_autocap()
+  {
+    return !_shortcut_active && _recv.is_text_layout_active() && _config.autocapitalisation;
+  }
+
+  private final Runnable _autocap_recheck = () -> {
+    if (can_recheck_autocap())
+      _autocap.recheck();
+  };
+
+  void recheck_autocap()
+  {
+    if (!can_recheck_autocap())
+      return;
+    Handler handler = _recv.getHandler();
+    handler.removeCallbacks(_autocap_recheck);
+    _autocap.recheck(); // Resolve Shift before the next tap.
+    // Some editors need longer to process a preceding edit.
+    handler.postDelayed(_autocap_recheck, 50);
+  }
+
   /** Selection has been updated. */
   public void selection_updated(int oldSelStart, int newSelStart, int newSelEnd)
   {
-    _autocap.selection_updated(oldSelStart, newSelStart);
+    _autocap.selection_updated(oldSelStart, newSelStart, newSelEnd);
     _typedword.selection_updated(oldSelStart, newSelStart, newSelEnd);
   }
 
@@ -73,19 +109,10 @@ public final class KeyEventHandler
   {
     if (key == null)
       return;
-    // Stop auto capitalisation when pressing some keys
+    _recv.getHandler().removeCallbacks(_autocap_recheck);
+    _autocap.cancel_startup_check();
     switch (key.getKind())
     {
-      case Modifier:
-        switch (key.getModifier())
-        {
-          case CTRL:
-          case ALT:
-          case META:
-            _autocap.stop();
-            break;
-        }
-        break;
       case Compose_pending:
         _autocap.stop();
         break;
@@ -127,7 +154,17 @@ public final class KeyEventHandler
   @Override
   public void mods_changed(Pointers.Modifiers mods)
   {
+    boolean was_shortcut_active = _shortcut_active;
+    _shortcut_active = mods.has(KeyValue.Modifier.CTRL) || mods.has(KeyValue.Modifier.ALT)
+      || mods.has(KeyValue.Modifier.META);
+    _compose_pending = false;
+    for (int i = 0; i < mods.size(); i++)
+      _compose_pending |= mods.get(i).getKind() == KeyValue.Kind.Compose_pending;
     update_meta_state(mods);
+    if (_shortcut_active && !was_shortcut_active)
+      _autocap.stop();
+    else if (!_shortcut_active && was_shortcut_active)
+      recheck_autocap();
   }
 
   @Override
@@ -458,7 +495,7 @@ public final class KeyEventHandler
     if (keys.length == 0)
       return;
     // Ignore modifiers that are activated at the time the macro is evaluated
-    mods_changed(Pointers.Modifiers.EMPTY);
+    update_meta_state(Pointers.Modifiers.EMPTY);
     evaluate_macro_loop(keys, 0, Pointers.Modifiers.EMPTY, _autocap.pause());
   }
 
@@ -592,6 +629,7 @@ public final class KeyEventHandler
     public void set_shift_state(boolean state, boolean lock);
     public void set_compose_pending(boolean pending);
     public void selection_state_changed(boolean selection_is_ongoing);
+    public boolean is_text_layout_active();
     public InputConnection getCurrentInputConnection();
     public Handler getHandler();
   }
@@ -601,7 +639,7 @@ public final class KeyEventHandler
     @Override
     public void update_shift_state(boolean should_enable, boolean should_disable)
     {
-      if (should_enable)
+      if (should_enable && can_enable_autocap())
         _recv.set_shift_state(true, false);
       else if (should_disable)
         _recv.set_shift_state(false, false);
