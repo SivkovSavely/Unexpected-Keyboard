@@ -35,7 +35,8 @@ public class EditorSuggestionsTest implements KeyEventHandler.IReceiver
 
     @Implementation protected boolean is_current(String word, String candidate)
     {
-      return word.equals("при") && (candidate == RESULT || candidate == PHRASE)
+      return word.equals("Привкт") && candidate == "Привет"
+          || word.equals("при") && (candidate == RESULT || candidate == PHRASE)
           || (word.equals("привлдит") || word.equals("привод")) && candidate == CORRECTION;
     }
   }
@@ -176,7 +177,7 @@ public class EditorSuggestionsTest implements KeyEventHandler.IReceiver
     assertEquals("мир", keys._typedword.get());
   }
 
-  @Test public void multiwordCompletionAndDelayedUndo()
+  @Test public void delayedMultiwordCompletionUsesOrdinaryBackspace()
   {
     for (boolean space : new boolean[] { false, true })
     {
@@ -190,7 +191,8 @@ public class EditorSuggestionsTest implements KeyEventHandler.IReceiver
       shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
       assertEquals("\uD83C\uDF0D привет мир" + (space ? " " : ""), field.getText().toString());
       keys.handle_backspace();
-      assertEquals("\uD83C\uDF0D при ", field.getText().toString());
+      shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+      assertEquals("\uD83C\uDF0D привет ми" + (space ? "р" : ""), field.getText().toString());
     }
   }
 
@@ -214,7 +216,7 @@ public class EditorSuggestionsTest implements KeyEventHandler.IReceiver
   {
     keys.send_text("дом кот");
     keys.handle_slider(KeyValue.Slider.Cursor_left, 1, true);
-    assertEquals("", keys._typedword.get());
+    assertEquals("кот", keys._typedword.get());
     keys.handle_slider(KeyValue.Slider.Cursor_left, 3, false);
     assertEquals("дом", keys._typedword.get());
     edit("лес");
@@ -265,7 +267,7 @@ public class EditorSuggestionsTest implements KeyEventHandler.IReceiver
     assertEquals("", keys._typedword.get());
   }
 
-  @Test public void tapSpacePreferenceAndUndo()
+  @Test public void tapSpacePreferenceAndBackspace()
   {
     config.suggestions_add_space = false;
     keys.send_text("при");
@@ -277,7 +279,54 @@ public class EditorSuggestionsTest implements KeyEventHandler.IReceiver
     keys.suggestion_entered(RESULT);
     assertEquals("привет ", field.getText().toString());
     keys.handle_backspace();
-    assertEquals("при ", field.getText().toString());
+    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+    assertEquals(RESULT, field.getText().toString());
+  }
+
+  @Test @org.robolectric.annotation.Config(sdk = {28, 33})
+  public void correctionAtEveryInteriorPositionAndEndKeepsCorrectedSpelling()
+  {
+    config.suggestions_add_space = true;
+    for (int i = 1; i <= 6; i++)
+    {
+      edit("Привкт");
+      field.setSelection(i);
+      keys.selection_updated(6, i, i);
+      assertEquals("Привкт", keys._typedword.get());
+      keys.suggestion_entered("Привет");
+      assertEquals("Привет ", field.getText().toString());
+      press("backspace");
+      shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+      assertEquals("Привет", field.getText().toString());
+    }
+  }
+
+  @Test public void midWordCorrectionPreservesAdjacentTextAndRestoresCursorOnFailure()
+  {
+    config.suggestions_add_space = true;
+    edit("До при после");
+    field.setSelection(4);
+    keys.selection_updated(12, 4, 4);
+    rejectCommit = true;
+    keys.suggestion_entered(RESULT);
+    assertEquals(4, field.getSelectionStart());
+    assertEquals("До при после", field.getText().toString());
+    rejectCommit = false;
+    keys.refresh_suggestions(true);
+    keys.suggestion_entered(RESULT);
+    assertEquals("До привет после", field.getText().toString());
+  }
+
+  @Test public void spaceInsideWordSplitsInsteadOfAutocorrecting()
+  {
+    config.space_bar_auto_complete = true;
+    press("п"); press("р"); press("и");
+    field.setSelection(1);
+    keys.selection_updated(3, 1, 1);
+    suggestions.suggestions[0] = RESULT;
+    suggestions.count = 1;
+    press("space");
+    assertEquals("п ри", field.getText().toString());
   }
 
   @Test public void spaceCompletionRequiresOptInAndUndoChecksLiveText()
@@ -321,16 +370,26 @@ public class EditorSuggestionsTest implements KeyEventHandler.IReceiver
     assertEquals("дом", keys._typedword.get());
   }
 
-  @Test public void movingAwayAndBackCancelsUndo()
+  @Test public void automaticCorrectionCanBeUndoneUntilCursorMoves()
   {
-    config.suggestions_add_space = true;
-    keys.send_text("при");
-    keys.suggestion_entered(RESULT);
-    keys.move_cursor(-1);
-    keys.move_cursor(1);
-    keys.handle_backspace();
-    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
-    assertEquals(RESULT, field.getText().toString());
+    config.space_bar_auto_complete = true;
+    for (boolean move : new boolean[] { false, true })
+    {
+      edit("");
+      press("п"); press("р"); press("и");
+      suggestions.suggestions[0] = RESULT;
+      suggestions.count = 1;
+      press("space");
+      assertEquals(RESULT + " ", field.getText().toString());
+      if (move)
+      {
+        keys.move_cursor(-1);
+        keys.move_cursor(1);
+      }
+      press("backspace");
+      shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100));
+      assertEquals(move ? RESULT : "при ", field.getText().toString());
+    }
   }
 
   @Test public void sensitiveSessionDoesNotReadOrReplace()

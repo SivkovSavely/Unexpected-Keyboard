@@ -169,6 +169,7 @@ public final class CurrentlyTypedWord
   static final class Snapshot
   {
     final int cursor;
+    final int suffixLength;
     final String before, after, word;
 
     Snapshot(int cursor, String before, String after)
@@ -176,6 +177,10 @@ public final class CurrentlyTypedWord
       this.cursor = cursor;
       this.before = before;
       this.after = after;
+      int end = 0;
+      while (end < after.length() && is_word_char(after.codePointAt(end)))
+        end += Character.charCount(after.codePointAt(end));
+      suffixLength = end;
       word = token();
     }
 
@@ -187,7 +192,8 @@ public final class CurrentlyTypedWord
 
     private String token()
     {
-      if (!after.isEmpty() && !boundary(after.codePointAt(0))) return "";
+      if (suffixLength == LIMIT || (suffixLength < after.length()
+          && !boundary(after.codePointAt(suffixLength)))) return "";
       int start = before.length();
       while (start > 0)
       {
@@ -198,7 +204,8 @@ public final class CurrentlyTypedWord
       }
       // A slice starting inside a word cannot establish the replacement range.
       if (start == 0 && cursor != before.length()) return "";
-      return before.substring(start);
+      if (start == before.length()) return "";
+      return before.substring(start) + after.substring(0, suffixLength);
     }
 
     private static boolean boundary(int cp)

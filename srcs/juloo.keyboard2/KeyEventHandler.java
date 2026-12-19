@@ -176,21 +176,28 @@ public final class KeyEventHandler
   @Override
   public void suggestion_entered(String text)
   {
-    suggestion_entered(text, _config.suggestions_add_space);
+    suggestion_entered(text, false);
   }
 
-  private boolean suggestion_entered(String text, boolean add_space_after)
+  private boolean suggestion_entered(String text, boolean automatic)
   {
     if (text == null || text.isEmpty() || _typedword.get().isEmpty()) return false;
     InputConnection conn = _recv.getCurrentInputConnection();
     CurrentlyTypedWord.Snapshot live = _typedword.validated();
     if (live == null || !_suggestions.is_current(live.word, text)) return false;
-    String replacement = add_space_after ? text + " " : text;
-    if (!replace_surrounding_text(conn, live.cursor, live.word.length(), replacement)) return false;
-    last_replaced_word = live.word;
-    last_replacement = replacement;
-    replacement_after = live.after;
-    replacement_end = live.cursor - live.word.length() + replacement.length();
+    int right = live.suffixLength;
+    if (automatic && right != 0) return false;
+    boolean addSpace = automatic || (_config.suggestions_add_space && right == live.after.length());
+    String replacement = addSpace ? text + " " : text;
+    int left = live.word.length() - right;
+    if (!replace_surrounding_text(conn, live.cursor, left, right, replacement)) return false;
+    last_replaced_word = automatic ? live.word : null;
+    if (automatic)
+    {
+      last_replacement = replacement;
+      replacement_after = live.after;
+      replacement_end = live.cursor - left + replacement.length();
+    }
     _last_action = _next_last_action = LastAction.SUGGESTION_ENTERED;
     return true;
   }
@@ -326,7 +333,7 @@ public final class KeyEventHandler
     else _typedword.edited(true);
   }
 
-  private boolean replace_surrounding_text(InputConnection conn, int cursor, int length, String text)
+  private boolean replace_surrounding_text(InputConnection conn, int cursor, int left, int right, String text)
   {
     if (_move_cursor_force_fallback || conn == null || conn != _recv.getCurrentInputConnection())
       return false;
@@ -335,7 +342,7 @@ public final class KeyEventHandler
     try
     {
       // Commit over the validated selection, never delete before a fallible write.
-      if (!conn.finishComposingText() || !conn.setSelection(cursor - length, cursor)) return false;
+      if (!conn.finishComposingText() || !conn.setSelection(cursor - left, cursor + right)) return false;
       success = conn.commitText(text, 1);
       if (!success) conn.setSelection(cursor, cursor);
       return success;
@@ -343,7 +350,7 @@ public final class KeyEventHandler
     finally
     {
       conn.endBatchEdit();
-      if (success) _typedword.committed(length, text.length());
+      if (success) _typedword.committed(left, text.length());
       else _typedword.edited(true);
     }
   }
@@ -621,9 +628,7 @@ public final class KeyEventHandler
     }
   }
 
-  /** The word that was replaced by a suggestion when the last action was to
-      enter a suggestion (with the space bar or the candidates view) or [null]
-      otherwise. */
+  /** Only Space-triggered autocorrect can be undone with Backspace. */
   String last_replaced_word = null;
   private String last_replacement;
   private String replacement_after;
@@ -657,7 +662,7 @@ public final class KeyEventHandler
       last_replaced_word = null;
       if (live != null && live.cursor == replacement_end && live.before.endsWith(last_replacement)
           && live.after.equals(replacement_after)
-          && replace_surrounding_text(conn, live.cursor, last_replacement.length(), old + " "))
+          && replace_surrounding_text(conn, live.cursor, last_replacement.length(), 0, old + " "))
       {
         _next_last_action = LastAction.SUGGESTION_UNDO;
         return;
