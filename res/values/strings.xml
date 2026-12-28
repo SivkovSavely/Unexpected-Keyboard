@@ -192,4 +192,7 @@
     <string name="pref_split_layout_never">Never</string>
     <string name="pref_split_layout_landscape">In landscape orientation</string>
     <string name="pref_split_layout_wide">On wide screens</string>
+    <string name="emoji_search">Search emoji</string>
+    <string name="emoji_search_layout">Next search layout</string>
+    <string name="emoji_search_empty">No matching emoji</string>
 </resources>

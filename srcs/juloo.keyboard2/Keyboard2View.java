@@ -129,13 +129,20 @@ public class Keyboard2View extends View
     setSystemUiVisibility(uiFlags);
   }
 
+  Config.IKeyEventHandler localHandler;
+
+  private Config.IKeyEventHandler handler()
+  {
+    return localHandler == null ? _config.handler : localHandler;
+  }
+
   public void setKeyboard(KeyboardData kw, boolean text_layout)
   {
     _keyboard = kw;
     _text_layout = text_layout;
     _shift_key = _keyboard.findKeyWithValue(KeyValue.SHIFT);
     _compose_key = _keyboard.findKeyWithValue(KeyValue.COMPOSE);
-    KeyModifier.set_modmap(_keyboard.modmap);
+    if (localHandler == null) KeyModifier.set_modmap(_keyboard.modmap);
     reset();
   }
 
@@ -182,7 +189,7 @@ public class Keyboard2View extends View
 
   public KeyValue modifyKey(KeyValue k, Pointers.Modifiers mods)
   {
-    return KeyModifier.modify(k, mods);
+    return KeyModifier.modify(k, mods, _keyboard.modmap);
   }
 
   void tapKey(KeyValue value)
@@ -214,7 +221,7 @@ public class Keyboard2View extends View
   public void onPointerDown(KeyValue k, boolean isSwipe)
   {
     updateFlags();
-    _config.handler.key_down(k, isSwipe);
+    handler().key_down(k, isSwipe);
     invalidate();
     vibrate();
   }
@@ -223,7 +230,7 @@ public class Keyboard2View extends View
   {
     // [key_up] must be called before [updateFlags]. The latter might disable
     // flags.
-    _config.handler.key_up(k, mods);
+    handler().key_up(k, mods);
     updateFlags();
     invalidate();
   }
@@ -231,7 +238,7 @@ public class Keyboard2View extends View
   public void onPointerHold(KeyValue k, Pointers.Modifiers mods,
       VibratorCompat.Mode vibration_mode)
   {
-    _config.handler.key_up(k, mods);
+    handler().key_up(k, mods);
     updateFlags();
     VibratorCompat.vibrate(this, _config, vibration_mode);
   }
@@ -247,7 +254,7 @@ public class Keyboard2View extends View
   private void updateFlags()
   {
     _mods = _pointers.getModifiers();
-    _config.handler.mods_changed(_mods);
+    handler().mods_changed(_mods);
     if (_shiftListener != null)
       _shiftListener.setShift(_mods.has(KeyValue.Modifier.SHIFT));
   }
@@ -338,6 +345,14 @@ public class Keyboard2View extends View
     _tc = _embedded_row
         ? new Theme.Computed(_theme, _config, _keyWidth, _keyboard.keysHeight, embeddedHeight / _keyboard.keysHeight, 0)
         : new Theme.Computed(_theme, _config, _keyWidth, _keyboard);
+    if (localHandler != null && MeasureSpec.getMode(hSpec) != MeasureSpec.UNSPECIFIED)
+    {
+      // Reserve the search header and at least one row of emoji results.
+      float available = MeasureSpec.getSize(hSpec) - 96 * dm.density - _config.marginTop - _marginBottom;
+      if (_tc.row_height * _keyboard.keysHeight > available)
+        _tc = new Theme.Computed(_theme, _config, _keyWidth, _keyboard.keysHeight,
+            Math.max(1f, available / _keyboard.keysHeight), _config.marginTop);
+    }
     // Compute the size of labels based on the width or the height of keys. The
     // margin around keys is taken into account. Keys normal aspect ratio is
     // assumed to be 3/2 for a 10 columns layout. It's generally more, the

@@ -49,6 +49,94 @@ public class UnicodeLayoutTest
 
   @After public void destroyIme() { service.destroy(); }
 
+  @Test @org.robolectric.annotation.Config(qualifiers = "en-w640dp-h360dp-land")
+  public void shortEmojiPaneKeepsControlsAndResultsVisible()
+  {
+    startEditor(InputType.TYPE_CLASS_TEXT);
+    ime.new Receiver().handle_event_key(KeyValue.Event.SWITCH_EMOJI);
+    ViewGroup pane = (ViewGroup)ime.input;
+    android.util.DisplayMetrics dm = pane.getResources().getDisplayMetrics();
+    for (int i = 0; i < 2; i++)
+    {
+      if (i == 1) pane.findViewById(R.id.emoji_query).performClick();
+      pane.measure(View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+          View.MeasureSpec.makeMeasureSpec(Math.round(240 * dm.density), View.MeasureSpec.AT_MOST));
+      pane.layout(0, 0, pane.getMeasuredWidth(), pane.getMeasuredHeight());
+      assertTrue(pane.findViewById(R.id.emoji_grid).getHeight() >= 48 * dm.density);
+      View bottom = i == 0 ? pane.findViewById(R.id.emoji_footer) : pane.getChildAt(pane.getChildCount() - 1);
+      assertTrue(bottom.getBottom() <= pane.getHeight());
+    }
+    KeyboardData layout = ReflectionHelpers.getField(pane.getChildAt(pane.getChildCount() - 1), "_keyboard");
+    assertNull(layout.findKeyWithValue(KeyValue.getKeyByName("switch_forward")));
+  }
+
+  @Test @org.robolectric.annotation.Config(sdk = 33, qualifiers = "en-w640dp-h360dp-land")
+  public void emojiSearchKeepsSideInsetsOffTheKeyboard()
+  {
+    startEditor(InputType.TYPE_CLASS_TEXT);
+    ime.new Receiver().handle_event_key(KeyValue.Event.SWITCH_EMOJI);
+    ViewGroup pane = (ViewGroup)ime.input;
+    pane.findViewById(R.id.emoji_query).performClick();
+    pane.dispatchApplyWindowInsets(new android.view.WindowInsets.Builder()
+        .setInsets(android.view.WindowInsets.Type.navigationBars(), android.graphics.Insets.of(0, 0, 48, 0))
+        .build());
+    assertEquals(48, ((View)pane.findViewById(R.id.emoji_close).getParent()).getPaddingRight());
+    assertEquals(48, pane.findViewById(R.id.emoji_grid).getPaddingRight());
+    assertEquals(0, pane.getPaddingRight());
+  }
+
+  @Test public void openingSearchCancelsHeldEmojiFooterKey()
+  {
+    startEditor(InputType.TYPE_CLASS_TEXT);
+    ime.new Receiver().handle_event_key(KeyValue.Event.SWITCH_EMOJI);
+    View footer = ime.input.findViewById(R.id.emoji_footer);
+    Pointers pointers = ReflectionHelpers.getField(footer, "_pointers");
+    KeyboardData layout = ReflectionHelpers.getField(footer, "_keyboard");
+    KeyboardData.Key backspace = layout.findKeyWithValue(KeyValue.getKeyByName("backspace"));
+    long down = SystemClock.uptimeMillis();
+    pointers.onTouchDown(0, 0, 0, backspace, down);
+    assertTrue(pointers.isKeyDown(backspace));
+    ime.input.findViewById(R.id.emoji_query).performClick();
+    assertFalse(pointers.isKeyDown(backspace));
+  }
+
+  @Test public void openingSearchFromEmptyRecentsShowsDefaultEmoji()
+  {
+    startEditor(InputType.TYPE_CLASS_TEXT);
+    ime.new Receiver().handle_event_key(KeyValue.Event.SWITCH_EMOJI);
+    EmojiGridView grid = ime.input.findViewById(R.id.emoji_grid);
+    grid.setEmojiGroup(EmojiGridView.GROUP_LAST_USE);
+    assertEquals(0, grid.getCount());
+    ime.input.findViewById(R.id.emoji_query).performClick();
+    assertTrue(grid.getCount() > 0);
+  }
+
+  @Test public void emojiSearchUsesLocalLayoutsAndOnlyCommitsTheResult()
+  {
+    Config.globalPrefs().edit().putString("layouts", "[\"system\",\"unicode\",\"cyrl_jcuken_ru\"]").apply();
+    startEditor(InputType.TYPE_CLASS_TEXT);
+    ime.new Receiver().handle_event_key(KeyValue.Event.SWITCH_EMOJI);
+    ViewGroup pane = (ViewGroup)ime.input;
+    assertTrue(pane.getChildAt(0) instanceof ViewGroup);
+    assertTrue(pane.getChildAt(1) instanceof EmojiGroupButtonsBar);
+    TextView query = (TextView)((ViewGroup)pane.getChildAt(0)).getChildAt(0);
+    query.performClick();
+    Keyboard2View keys = (Keyboard2View)pane.getChildAt(pane.getChildCount() - 1);
+    keys.tapKey(KeyValue.getKeyByName("switch_forward"));
+    KeyboardData layout = ReflectionHelpers.getField(keys, "_keyboard");
+    assertNotNull(layout.findKeyWithValue(KeyValue.getKeyByName("ш")));
+    for (String k : new String[]{"к","о","ш","к","и","backspace","а"})
+      keys.tapKey(KeyValue.getKeyByName(k));
+    assertEquals("кошка", query.getText().toString());
+    assertEquals("", ime.connection.getEditable().toString());
+    EmojiGridView grid = pane.findViewById(R.id.emoji_grid);
+    grid.performItemClick(null, 0, 0);
+    assertEquals("🐈", ime.connection.getEditable().toString());
+    assertEquals(0, Config.globalConfig().get_current_layout());
+    ime.onFinishInputView(false);
+    assertEquals("", query.getText().toString());
+  }
+
   @Test public void savedUnicodeSlotParticipatesInLayoutSwitchingAndTypesLiteralText()
   {
     startEditor(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);

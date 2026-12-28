@@ -54,7 +54,12 @@ public class EmojiGridView extends GridView
 
   public void setEmojiGroup(int group)
   {
-    _emojiArray = (group == GROUP_LAST_USE) ? getLastEmojis() : Emoji.getEmojisByGroup(group);
+    showEmojis((group == GROUP_LAST_USE) ? getLastEmojis() : Emoji.getEmojisByGroup(group));
+  }
+
+  void showEmojis(List<Emoji> emojis)
+  {
+    _emojiArray = emojis;
     setAdapter(new EmojiViewAdpater(getContext(), _emojiArray));
   }
 

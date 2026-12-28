@@ -32,6 +32,11 @@ public final class LayoutModifier
 
   static KeyboardData modify_layout(KeyboardData kw, boolean split, boolean numpad)
   {
+    return modify_layout(kw, split, numpad, globalConfig.layouts.size());
+  }
+
+  static KeyboardData modify_layout(KeyboardData kw, boolean split, boolean numpad, int layoutCount)
+  {
     // Extra keys are removed from the set as they are encountered during the
     // first iteration then automatically added.
     final TreeMap<KeyValue, KeyboardData.PreferredPos> extra_keys = new TreeMap<KeyValue, KeyboardData.PreferredPos>();
@@ -81,10 +86,10 @@ public final class LayoutModifier
           return null;
         if (remove_keys.contains(key))
           return null;
-        return modify_key(key);
+        return modify_key(key, layoutCount);
       }
 
-      public KeyValue applyHold(KeyValue value) { return modify_key(value); }
+      public KeyValue applyHold(KeyValue value) { return modify_key(value, layoutCount); }
     });
     if (added_numpad != null)
       kw = kw.addNumPad(added_numpad);
@@ -162,6 +167,11 @@ public final class LayoutModifier
    */
   static KeyValue modify_key(KeyValue orig)
   {
+    return modify_key(orig, globalConfig.layouts.size());
+  }
+
+  private static KeyValue modify_key(KeyValue orig, int layoutCount)
+  {
     EditorConfig ec = globalConfig.editor_config;
     switch (orig.getKind())
     {
@@ -173,9 +183,9 @@ public final class LayoutModifier
           case ACTION:
             return ec.action_key_replacement;
           case SWITCH_FORWARD:
-            return (globalConfig.layouts.size() > 1) ? orig : null;
+            return (layoutCount > 1) ? orig : null;
           case SWITCH_BACKWARD:
-            return (globalConfig.layouts.size() > 2) ? orig : null;
+            return (layoutCount > 2) ? orig : null;
           case SWITCH_VOICE_TYPING:
           case SWITCH_VOICE_TYPING_CHOOSER:
             return globalConfig.shouldOfferVoiceTyping ? orig : null;

@@ -54,6 +54,7 @@ public class Keyboard2 extends InputMethodService
   /** Installed and current locales. */
   private Dictionaries _dictionaries;
   private ViewGroup _emojiPane = null;
+  private EmojiSearchPanel _emojiSearch;
   private ViewGroup _clipboard_pane = null;
   private Handler _handler;
 
@@ -356,6 +357,8 @@ public class Keyboard2 extends InputMethodService
       create_keyboard_view();
       _unicode_keyboard_view = null;
       _unicode_bottom_row = null;
+      if (_emojiSearch != null) _emojiSearch.close();
+      _emojiSearch = null;
       _emojiPane = null;
       _clipboard_pane = null;
       setInputView(main_keyboard_view());
@@ -414,6 +417,8 @@ public class Keyboard2 extends InputMethodService
   @Override public boolean onKeyUp(int keyCode, KeyEvent event)
   {
     if (keyCode == KeyEvent.KEYCODE_BACK && !event.isCanceled()
+        && _emojiSearch != null && _emojiSearch.close()) return true;
+    if (keyCode == KeyEvent.KEYCODE_BACK && !event.isCanceled()
         && _unicode_keyboard_view != null && _input_view == _unicode_keyboard_view
         && _unicode_keyboard_view.closeSearch())
       return true;
@@ -428,6 +433,7 @@ public class Keyboard2 extends InputMethodService
   @Override
   public void setInputView(View v)
   {
+    if (_emojiSearch != null && v != _emojiPane) _emojiSearch.close();
     if (_input_view == _keyboard_container_view && v != _keyboard_container_view)
       _keyboard_layout_view.reset();
     if (_unicode_keyboard_view != null && _input_view == _unicode_keyboard_view && v != _input_view)
@@ -518,6 +524,7 @@ public class Keyboard2 extends InputMethodService
   @Override
   public void onFinishInputView(boolean finishingInput)
   {
+    if (_emojiSearch != null) _emojiSearch.close();
     _keyeventhandler.finishInputView();
     super.onFinishInputView(finishingInput);
     _keyboard_layout_view.reset();
@@ -609,7 +616,10 @@ public class Keyboard2 extends InputMethodService
 
         case SWITCH_EMOJI:
           if (_emojiPane == null)
+          {
             _emojiPane = (ViewGroup)inflate_view(R.layout.emoji_pane);
+            _emojiSearch = new EmojiSearchPanel(_emojiPane, () -> _localeTextLayout);
+          }
           setInputView(_emojiPane);
           break;
 
